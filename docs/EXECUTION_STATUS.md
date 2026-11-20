@@ -8,7 +8,7 @@ This file is the shared coordination and execution record for the project. The a
 - **Next action:** Owner reviews the PROPOSED reference-led A2 preview locally; rendered desktop/mobile QA remains incomplete.
 - **Current gate:** Owner review and approval of the design is required before main implementation.
 - **Observed repository baseline:** At creation of this file, no application implementation or `docs/DESIGN.md` was present. Statuses below are initial tracking values, not claims about work outside this repository.
-- **Active task:** A2 — Codex; reference-led Quiet Luxury homepage, PROPOSED.
+- **Active task:** A2-Polish — Codex; targeted refinements prepared; final approval and rendered desktop/mobile QA pending. Scope: preview HTML/CSS/assets and A2 notes only.
 - **Last updated:** 2026-11-20.
 
 ## Status and coordination rules
@@ -23,7 +23,7 @@ On handoff or completion, update the task status and the log with the actual fil
 
 | Task | Agent / owner | Scope and claimed files | Started | State / handoff |
 |---|---|---|---|---|
-| A2 | Codex (single agent) | docs/previews/A2/**; A2 sections of docs/DESIGN.md and this tracker | 2026-11-20 | In review; local artifact prepared, browser QA incomplete; owner approval pending |
+| A2-Polish | Codex (single agent) | Preview HTML/CSS/assets, README and A2 notes | 2026-11-20 | In review; overall direction approved; final polish and rendered QA pending |
 
 ## Delivery tracker
 
@@ -90,3 +90,21 @@ Changed: `docs/previews/A2/index.html`, `styles.css`, `preview.js`, `assets/arch
 Passed: JS syntax; static HTML/SVG, anchors, ARIA targets and assets; HTTP page/assets; core light text contrast. Browser discovery failed; native Chrome fallback was stopped by the computer-use tool because it could not confidently identify the current browser URL. No further browser automation was attempted. Rendered screenshots, desktop/mobile overflow and interaction checks remain incomplete. Optional dark CSS was added after static/HTTP checks and is not browser-verified.
 
 Next: owner runs the local preview per `previews/A2/README.md` and reviews desktop/mobile. Remains PROPOSED. No A3, B1, backend, deployment or Git commit performed.
+
+### A2 portrait update — 2026-11-20
+
+Owner explicitly confirmed `src/resource/siavash-avatar-512.webp` is their real photograph and requested replacing the placeholder. Added a byte-identical copy at `docs/previews/A2/assets/siavash-avatar-512.webp`; updated `index.html` and `styles.css` to display it with Persian alt text, intrinsic dimensions and responsive cover cropping biased toward the top to preserve the hairline. Removed the placeholder illustration and caption. Updated the preview README and only the A2 portion of DESIGN.md. Source image and A1 remain unchanged.
+
+Verified: source/copy SHA-256 equality, 512x512 WebP dimensions, image markup/alt, absence of placeholder markup/styles, HTTP 200 for page/image/CSS, crop geometry for desktop/tablet/mobile frames. Browser rendering not rechecked; previous browser QA limitation remains. A2 stays PROPOSED pending owner visual approval; no later task started.
+
+### A2 portrait framing adjustment
+
+At the owner's request, the preview portrait now uses proportional `contain` sizing and taller desktop, tablet and mobile frames so the full photograph, including the tie, is visible. Browser rendering remains pending owner review. A2 remains PROPOSED.
+
+### A2-Polish handoff
+
+Owner approved the overall layout, palette and direction, requesting targeted refinements. Updated preview `index.html`, `styles.css`, README, A2 DESIGN notes and this tracker; added original portrait 960/640px and generated glass hero 1536/768px WebP assets. The avatar and flat SVG are no longer referenced. No A1/project-plan edits, framework initialization, later phase or backend work.
+
+Browser host unavailable; native tab selection failed (coordinate geometry unavailable), screenshot output did not match the selected window. No valid desktop/mobile screenshots or browser/overflow checks. Final visual approval pending. Framework lint/build not applicable to this buildless preview. See final validation note below for actual static checks.
+
+Final validation: `node --check preview.js` and `git diff --check` passed. HTML H1/unique IDs/local anchors and every HTML/srcset asset checked; HTTP 200 for all referenced files. CSS brace balance passed (not a CSS lint). Original portrait SHA-256 equals source. Hero variants: 1536×1024 / 67,650 bytes and 768×512 / 23,364 bytes. Portrait variants: 960×1280 / 112,812 bytes and 640×853 / 58,686 bytes. No rendered QA claims.

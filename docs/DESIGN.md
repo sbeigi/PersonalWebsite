@@ -263,6 +263,14 @@ Preview entry: `previews/A2/index.html`; standalone files `concept-a.html` and `
 
 ## A2 — reference-led Quiet Luxury (PROPOSED)
 
+### A2-Polish implementation note
+
+Owner approved the overall layout, palette and Quiet Luxury direction, with final approval pending targeted polish. Added a dedicated high-fidelity glass-panel `.NET` hero asset (1536/768px WebP), original non-AI portrait (960×1280 plus 640px derivative), responsive native image sizes, a 320px desktop portrait and a two-column About grid with CTA adjacent to its text. Kept the existing nav, SM monogram, palette, hero split and three-project composition. Updated requested hero copy, Persian body/nav/card scale, padding and local interaction states. Claims remain limited to existing resume themes.
+
+The checkout is an isolated HTML preview, with no Next.js project or `public/images/`; actual sources are under `src/resource/`. Native `srcset`/`sizes` is used without starting B1. Source README identifies `about` portraits as AI re-rendered; the unaltered original was chosen to preserve likeness. Original 960px asset is copied unchanged; 640px derivative is only resized.
+
+Browser QA remains incomplete: browser host unavailable, native tab selection failed with unavailable coordinate geometry, and screenshot capture returned a different application. No reliable screenshots, console/network inspection or rendered overflow results are claimed. Dedicated artwork matches the reference's materials and motifs, but exact scene arrangement differs; the more prominent portrait makes About taller. Final desktop/mobile visual approval remains pending. No A3, B1 or backend work started.
+
 **Status: PROPOSED; owner browser approval pending.** A1 is approved and preserved above the A2 sections. The latest owner instruction requests one reference-led preview, superseding the historical two-concept request for this execution. The approved project plan is unchanged; A3, B1 and backend remain unstarted.
 
 ### Authority and reference interpretation
@@ -271,7 +279,7 @@ Primary source: `design/quiet-luxury-reference.png`, visually inspected before i
 
 - Narrow masthead: personal name/gold monogram on the right; central navigation; language/theme controls on the left.
 - Split hero: substantial right-aligned Persian copy and actions on the right; translucent architectural planes, dotted orbit and four expertise motifs on the left. The illustration is conceptual, not a real system diagram.
-- Horizontal about band: portrait slot on the right, bio in the middle, disclosure on the left. The fictional face is replaced by an explicitly labeled placeholder.
+- Horizontal about band: portrait on the right, bio in the middle, disclosure on the left. The owner confirmed `src/resource/siavash-avatar-512.webp` is their real photograph and requested its use. The preview now uses a byte-identical local copy, replacing the labeled placeholder. The fictional reference face is never used.
 - Three featured-project text/thumbnail compositions. Actual resume themes replace invented reference names; no numeric achievements or operational details are included.
 - Mobile: collapsible nav; hero copy before reduced illustration; four expertise columns; bio before portrait/disclosure; stacked project cards. Tablet cards use artwork above the summary.
 
@@ -300,7 +308,7 @@ Desktop, physical left to right
 Mobile reading order
 [ identity / controls / menu ]
 [ hero / actions / architecture / expertise ]
-[ bio / portrait placeholder / disclosure ]
+[ bio / real portrait / disclosure ]
 [ project ] [ project ] [ project ]
 ```
 
