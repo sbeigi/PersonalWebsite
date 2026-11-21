@@ -29,6 +29,9 @@ var trustedProxyAddresses = builder.Configuration.GetSection("Security:TrustedPr
 var trustedProxyHosts = builder.Configuration.GetSection("Security:TrustedProxyHosts").Get<string[]>() ?? [];
 if (allowInsecureTrustedProxyHttp && !builder.Environment.IsDevelopment()) throw new InvalidOperationException("Security:AllowInsecureTrustedProxyHttp is Development-only.");
 if (allowInsecureTrustedProxyHttp && (trustedProxyAddresses.Length == 0 || trustedProxyHosts.Length == 0 || trustedProxyAddresses.Any(x => !System.Net.IPAddress.TryParse(x, out _)))) throw new InvalidOperationException("Trusted proxy HTTP requires exact trusted IP addresses and hosts.");
+var enableRealEmailDelivery = builder.Configuration.GetValue<bool>("Notifications:EnableRealEmailDelivery");
+if (enableRealEmailDelivery && (!builder.Environment.IsProduction() || !builder.Configuration.GetValue<bool>("Notifications:LiveEmailApproved"))) throw new InvalidOperationException("Live email delivery requires Production plus explicit Notifications:LiveEmailApproved=true.");
+if (enableRealEmailDelivery && (!Uri.TryCreate(builder.Configuration["Notifications:ProviderEndpoint"], UriKind.Absolute, out var providerUri) || providerUri.Scheme != Uri.UriSchemeHttps || string.IsNullOrWhiteSpace(builder.Configuration["Notifications:ProviderApiKey"]))) throw new InvalidOperationException("Live email delivery requires a valid HTTPS provider endpoint and injected provider API key.");
 var fallbackKeyRoot = builder.Environment.IsDevelopment()
     ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PersonalBranding", "ApiDataProtectionKeys")
     : Path.Combine(Path.GetTempPath(), "PersonalBranding", "ApiDataProtectionKeys", builder.Environment.EnvironmentName);
@@ -126,10 +129,12 @@ builder.Services.AddHttpClient<ICaptchaVerifier, TurnstileVerifier>(client => cl
 builder.Services.AddSingleton<DiscussionAbuseLimiter>();
 builder.Services.AddSingleton<SensitiveAuthLimiter>();
 builder.Services.AddSingleton<OutboxPayloadProtector>();
-builder.Services.AddSingleton<ITransactionalEmailDeliveryAdapter, NotConfiguredEmailDeliveryAdapter>();
+builder.Services.AddHttpClient<ITransactionalEmailDeliveryAdapter, HttpEmailDeliveryAdapter>(client => client.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddSingleton<ILocalMediaStorage, LocalMediaStorage>();
+builder.Services.AddHostedService<ContactRetentionWorker>();
 builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = (builder.Configuration.GetValue<long?>("Media:MaxUploadBytes") ?? 25L * 1024 * 1024) + 1024 * 1024);
 if ((builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing")) && builder.Configuration.GetValue<bool>("Notifications:EnableLocalTestSink")) builder.Services.AddHostedService<LocalTestOutboxWorker>();
+if (enableRealEmailDelivery) builder.Services.AddHostedService<ProviderOutboxWorker>();
 builder.Services.AddHealthChecks()
     .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"])
     .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
@@ -186,6 +191,7 @@ app.MapRoleEndpoints();
 app.MapContentEndpoints();
 app.MapDiscussionEndpoints();
 app.MapLifecycleEndpoints();
+app.MapAnalyticsEndpoints();
 app.MapMediaEndpoints();
 if (app.Environment.IsEnvironment("Testing")) app.MapGet("/health/test-environment", () => Results.Ok(new { environment = "Testing", captchaProviderConfigured = !string.IsNullOrWhiteSpace(app.Configuration["Captcha:TurnstileSecret"]) }));
 

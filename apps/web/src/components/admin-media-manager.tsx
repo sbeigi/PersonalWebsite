@@ -31,7 +31,10 @@ export function AdminMediaManager({ locale }: Readonly<{ locale: Locale }>) {
     finally { setLoading(false); }
   }, [text.unavailable]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
 
   async function csrf() {
     const response = await fetch("/api/backend/auth/csrf", { cache: "no-store" });

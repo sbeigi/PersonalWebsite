@@ -21,6 +21,7 @@ public static class LifecycleEndpoints
         api.MapGet("/admin/newsletter", NewsletterList).RequireAuthorization("AdminMfa");
         api.MapPost("/contact", Contact).AllowAnonymous().RequireRateLimiting("write");
         api.MapGet("/admin/contact", ContactInbox).RequireAuthorization("AdminMfa");
+        api.MapGet("/admin/contact/retention-preview", ContactRetentionPreview).RequireAuthorization("AdminMfa");
         api.MapDelete("/admin/contact/{id:guid}", DeleteContact).RequireAuthorization("AdminMfa");
     }
 
@@ -87,6 +88,15 @@ public static class LifecycleEndpoints
     {
         var row = await db.ContactMessages.FirstOrDefaultAsync(x => x.Id == id && x.DeletedAt == null, ct); if (row is null) return Results.NotFound();
         row.DeletedAt = DateTimeOffset.UtcNow; await db.SaveChangesAsync(ct); return Results.NoContent();
+    }
+    private static async Task<IResult> ContactRetentionPreview(AppDbContext db, HttpContext ctx, IConfiguration config, CancellationToken ct)
+    {
+        ctx.Response.Headers.CacheControl = "no-store";
+        var days = config.GetValue("Contact:RetentionDays", 180);
+        if (days is < 30 or > 3650) return Results.Problem("Contact retention configuration must be between 30 and 3650 days.", statusCode: StatusCodes.Status503ServiceUnavailable);
+        var cutoff = DateTimeOffset.UtcNow.AddDays(-days);
+        var count = await db.ContactMessages.CountAsync(x => x.DeletedAt != null && x.DeletedAt < cutoff, ct);
+        return Results.Ok(new { enabled = config.GetValue<bool>("Contact:EnableRetentionCleanup"), retentionDays = days, eligibleSoftDeletedCount = count, cutoffUtc = cutoff });
     }
     private static bool EmailValid(string email) => !string.IsNullOrWhiteSpace(email) && email.Length <= 254 && System.Text.RegularExpressions.Regex.IsMatch(email, @"^[^\s@]+@[^\s@]+\.[^\s@]+$");
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value.Trim().ToLowerInvariant())));

@@ -33,7 +33,10 @@ export function AdminLifecycleInbox({ locale }: Readonly<{ locale: Locale }>) {
     finally { setLoading(false); }
   }, [text.unavailable]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
 
   async function remove(contact: Contact) {
     setBusyId(contact.id); setError("");

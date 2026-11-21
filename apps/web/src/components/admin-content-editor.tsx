@@ -45,7 +45,10 @@ export function AdminContentEditor({ locale }: Readonly<{ locale: Locale }>) {
     finally { setLoading(false); }
   }, [filterKind, filterLocale, text.unavailable]);
 
-  useEffect(() => { void loadItems(); }, [loadItems]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void loadItems(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadItems]);
 
   async function selectItem(item: Variant) {
     setError(""); setMessage(""); setPreview(null); setRevisions([]);

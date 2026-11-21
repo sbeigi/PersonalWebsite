@@ -87,7 +87,7 @@ async function forward(request: NextRequest, context: RouteContext) {
     const upstream = await fetch(target, {
       method,
       headers,
-      ...(body === undefined ? {} : { body }),
+      ...(body === undefined ? {} : { body: Uint8Array.from(body) }),
       cache: "no-store",
       redirect: "manual",
       signal: AbortSignal.timeout(10_000),

@@ -15,7 +15,7 @@ test('CDP audit accepts only explicit-port loopback HTTP(S) URLs', () => {
 });
 
 test('headless CDP captures responsive measurements, keyboard focus, console errors, and screenshots from a local fixture', async (t) => {
-  const html = (rtl, emitError) => `<!doctype html><html lang="${rtl ? 'fa' : 'en'}" dir="${rtl ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>Local E2 fixture</title><style>body{margin:0;font:16px sans-serif}main{padding:20px}a:focus,button:focus{outline:3px solid #005fcc;outline-offset:2px}.wide{${rtl ? 'width:640px' : 'max-width:640px'};height:40px;background:#ddd}</style>${emitError ? '<script>console.error("intentional fixture console error")</script>' : ''}</head><body><main><a href="#fixture">Fixture link</a><button id="focus-target">Visible focus</button><div class="wide" id="width-probe"></div></main></body></html>`;
+  const html = (rtl, emitError) => `<!doctype html><html lang="${rtl ? 'fa' : 'en'}" dir="${rtl ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>Local E2 fixture</title><style>body{margin:0;font:16px sans-serif}main{padding:20px}a:focus,button:focus{outline:3px solid #005fcc;outline-offset:2px}.wide{${rtl ? 'width:640px' : 'max-width:640px'};height:40px;background:#ddd}</style>${emitError ? '<script>console.error("intentional fixture console error")</script><img src="https://example.invalid/no-network.png">' : ''}</head><body><main><a href="#fixture">Fixture link</a><button id="focus-target">Visible focus</button><div class="wide" id="width-probe"></div></main></body></html>`;
   const server = createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     res.end(html(req.url.startsWith('/rtl'), req.url.startsWith('/error')));
@@ -40,5 +40,6 @@ test('headless CDP captures responsive measurements, keyboard focus, console err
   assert.ok(report.results.every((item) => item.screenshot && item.keyboardTabs.length === 3));
   assert.ok(report.results.every((item) => item.consoleErrors.length <= 1));
   assert.ok(errorPages.every((item) => item.consoleErrors.some((entry) => entry.text.includes('intentional fixture console error'))));
+  assert.ok(errorPages.every((item) => item.blockedExternalRequests.some((url) => url.startsWith('https://example.invalid/'))));
   assert.ok(report.results.every((item) => item.keyboardTabs.some((focus) => focus.visible && focus.hasFocusStyle)));
 });

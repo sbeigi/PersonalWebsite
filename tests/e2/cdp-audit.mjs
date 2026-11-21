@@ -123,7 +123,7 @@ function safeName(value) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70) || 'page';
 }
 
-export async function auditUrls({ urls, widths = DEFAULT_WIDTHS, outDir, chromePath = process.env.CHROME_PATH || DEFAULT_CHROME, keyboardTabs = 8 }) {
+export async function auditUrls({ urls, widths = DEFAULT_WIDTHS, outDir, chromePath = process.env.CHROME_PATH || DEFAULT_CHROME, keyboardTabs = 8, cookies = [] }) {
   if (!Array.isArray(urls) || urls.length === 0) throw new Error('Provide at least one --url loopback target.');
   const parsedUrls = urls.map(validateLoopbackUrl);
   const normalizedWidths = [...new Set(widths.map(Number))];
@@ -143,6 +143,7 @@ export async function auditUrls({ urls, widths = DEFAULT_WIDTHS, outDir, chromeP
       for (const width of normalizedWidths) {
         const consoleErrors = [];
         const failedRequests = [];
+        const blockedExternalRequests = [];
         const requestUrls = new Map();
         await cdp.send('Network.enable');
         const cleanups = [
@@ -151,8 +152,25 @@ export async function auditUrls({ urls, widths = DEFAULT_WIDTHS, outDir, chromeP
           cdp.on('Log.entryAdded', (event) => { if (event.entry?.level === 'error') consoleErrors.push({ type: 'log', text: event.entry.text }); }),
           cdp.on('Network.requestWillBeSent', (event) => requestUrls.set(event.requestId, event.request.url)),
           cdp.on('Network.loadingFailed', (event) => failedRequests.push({ url: requestUrls.get(event.requestId) ?? '(unknown request)', error: event.errorText })),
+          cdp.on('Fetch.requestPaused', (event) => {
+            let allowed = false;
+            try {
+              const requestUrl = new URL(event.request.url);
+              const hostname = requestUrl.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+              allowed = ['http:', 'https:'].includes(requestUrl.protocol) && Boolean(requestUrl.port) && ['localhost', '127.0.0.1', '::1'].includes(hostname);
+            } catch { /* Non-HTTP resources are blocked. */ }
+            if (allowed) void cdp.send('Fetch.continueRequest', { requestId: event.requestId });
+            else {
+              blockedExternalRequests.push(event.request.url);
+              void cdp.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'BlockedByClient' });
+            }
+          }),
         ];
+        await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
+        await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
         await cdp.send('Page.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+        await cdp.send('Network.clearBrowserCookies');
+        for (const cookie of cookies) await cdp.send('Network.setCookie', { ...cookie, url: url.origin, path: cookie.path ?? '/' });
         const loaded = deferred();
         const removeLoad = cdp.on('Page.loadEventFired', loaded.resolve);
         const navigation = await cdp.send('Page.navigate', { url: url.toString() });
@@ -187,7 +205,8 @@ export async function auditUrls({ urls, widths = DEFAULT_WIDTHS, outDir, chromeP
         const screenshot = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, fromSurface: true });
         const screenshotName = `page-${u + 1}-${safeName(url.pathname)}-${width}px.png`;
         await writeFile(path.join(resultDir, screenshotName), Buffer.from(screenshot.data, 'base64'));
-        results.push({ url: url.toString(), width, ...metrics, keyboardTabs: focus, consoleErrors: [...consoleErrors], failedRequests: [...failedRequests], screenshot: screenshotName });
+        results.push({ url: url.toString(), width, ...metrics, keyboardTabs: focus, consoleErrors: [...consoleErrors], failedRequests: [...failedRequests], blockedExternalRequests: [...blockedExternalRequests], screenshot: screenshotName });
+        await cdp.send('Fetch.disable');
         for (const cleanup of cleanups) cleanup();
       }
     }
@@ -211,6 +230,15 @@ async function parseArgs(args) {
     else if (arg === '--out') options.outDir = args[++i];
     else if (arg === '--chrome') options.chromePath = args[++i];
     else if (arg === '--tabs') options.keyboardTabs = Number(args[++i]);
+    else if (arg === '--cookie') {
+      const raw = args[++i];
+      const separator = raw?.indexOf('=') ?? -1;
+      const name = separator > 0 ? raw.slice(0, separator) : '';
+      const value = separator > 0 ? raw.slice(separator + 1) : '';
+      if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || /[;\r\n]/.test(value)) throw new Error('--cookie must be a local test cookie in name=value form.');
+      options.cookies ??= [];
+      options.cookies.push({ name, value });
+    }
     else throw new Error(`Unknown argument: ${arg}`);
   }
   if (!Number.isInteger(options.keyboardTabs) || options.keyboardTabs < 0 || options.keyboardTabs > 50) throw new Error('--tabs must be an integer from 0 to 50.');

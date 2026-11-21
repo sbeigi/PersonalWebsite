@@ -36,7 +36,10 @@ export function AdminModeration({ locale }: Readonly<{ locale: Locale }>) {
     finally { setLoading(false); }
   }, [status, text.unavailable]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
 
   async function moderate(comment: Comment, decision: "Approved" | "Rejected") {
     setBusyId(comment.id); setError(""); setMessage("");

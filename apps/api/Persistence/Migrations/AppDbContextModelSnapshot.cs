@@ -244,7 +244,7 @@ namespace PersonalBranding.Api.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("AuditRecords", (string)null);
+                    b.ToTable("AuditRecords");
                 });
 
             modelBuilder.Entity("PersonalBranding.Api.Features.CaptchaUse", b =>
@@ -265,7 +265,7 @@ namespace PersonalBranding.Api.Persistence.Migrations
                     b.HasIndex("TokenHash")
                         .IsUnique();
 
-                    b.ToTable("CaptchaUses", (string)null);
+                    b.ToTable("CaptchaUses");
                 });
 
             modelBuilder.Entity("PersonalBranding.Api.Features.Comment", b =>
@@ -309,7 +309,7 @@ namespace PersonalBranding.Api.Persistence.Migrations
 
                     b.HasIndex("ContentItemId", "Locale", "Status", "CreatedAt");
 
-                    b.ToTable("Comments", (string)null);
+                    b.ToTable("Comments");
                 });
 
             modelBuilder.Entity("PersonalBranding.Api.Features.ContactMessage", b =>
@@ -340,7 +340,7 @@ namespace PersonalBranding.Api.Persistence.Migrations
 
                     b.HasIndex("CreatedAt");
 
-                    b.ToTable("ContactMessages", (string)null);
+                    b.ToTable("ContactMessages");
                 });
 
             modelBuilder.Entity("PersonalBranding.Api.Features.ContentRevision", b =>
@@ -369,7 +369,7 @@ namespace PersonalBranding.Api.Persistence.Migrations
 
                     b.HasIndex("ContentVariantId", "CreatedAt");
 
-                    b.ToTable("ContentRevisions", (string)null);
+                    b.ToTable("ContentRevisions");
                 });
 
             modelBuilder.Entity("PersonalBranding.Api.Features.LocalTestMailboxMessage", b =>
@@ -401,7 +401,7 @@ namespace PersonalBranding.Api.Persistence.Migrations
                     b.HasIndex("OutboxMessageId")
                         .IsUnique();
 
-                    b.ToTable("LocalTestMailbox", (string)null);
+                    b.ToTable("LocalTestMailbox");
                 });
 
             modelBuilder.Entity("PersonalBranding.Api.Features.MediaAsset", b =>
@@ -435,6 +435,12 @@ namespace PersonalBranding.Api.Persistence.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<Guid?>("PreviousVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ResourceContentVariantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Sha256")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -462,6 +468,9 @@ namespace PersonalBranding.Api.Persistence.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("uuid");
 
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Visibility")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -469,12 +478,17 @@ namespace PersonalBranding.Api.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("PreviousVersionId");
+
                     b.HasIndex("StorageKey")
+                        .IsUnique();
+
+                    b.HasIndex("ResourceContentVariantId", "VersionNumber")
                         .IsUnique();
 
                     b.HasIndex("Visibility", "CreatedAt");
 
-                    b.ToTable("MediaAssets", (string)null);
+                    b.ToTable("MediaAssets");
                 });
 
             modelBuilder.Entity("PersonalBranding.Api.Features.NewsletterSubscriber", b =>
@@ -514,7 +528,7 @@ namespace PersonalBranding.Api.Persistence.Migrations
                     b.HasIndex("EmailHash")
                         .IsUnique();
 
-                    b.ToTable("NewsletterSubscribers", (string)null);
+                    b.ToTable("NewsletterSubscribers");
                 });
 
             modelBuilder.Entity("PersonalBranding.Api.Features.NotificationPreference", b =>
@@ -531,7 +545,7 @@ namespace PersonalBranding.Api.Persistence.Migrations
 
                     b.HasKey("UserId");
 
-                    b.ToTable("NotificationPreferences", (string)null);
+                    b.ToTable("NotificationPreferences");
                 });
 
             modelBuilder.Entity("PersonalBranding.Api.Features.OutboxMessage", b =>
@@ -584,7 +598,26 @@ namespace PersonalBranding.Api.Persistence.Migrations
 
                     b.HasIndex("ProcessedAt", "CreatedAt");
 
-                    b.ToTable("OutboxMessages", (string)null);
+                    b.ToTable("OutboxMessages");
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Features.PageViewEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ContentVariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ViewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContentVariantId", "ViewedAt");
+
+                    b.ToTable("PageViewEvents");
                 });
 
             modelBuilder.Entity("PersonalBranding.Api.Identity.ReaderRole", b =>
@@ -709,7 +742,7 @@ namespace PersonalBranding.Api.Persistence.Migrations
 
                     b.HasIndex("UserId", "RevokedAt");
 
-                    b.ToTable("UserSessions", (string)null);
+                    b.ToTable("UserSessions");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -772,6 +805,23 @@ namespace PersonalBranding.Api.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("ContentItem");
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Features.MediaAsset", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentVariant", null)
+                        .WithMany()
+                        .HasForeignKey("ResourceContentVariantId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Features.PageViewEvent", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentVariant", null)
+                        .WithMany()
+                        .HasForeignKey("ContentVariantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PersonalBranding.Api.Content.ContentItem", b =>

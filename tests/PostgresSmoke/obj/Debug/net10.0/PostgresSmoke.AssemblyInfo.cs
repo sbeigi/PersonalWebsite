@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("PostgresSmoke")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+f38d76947f5de4e5405dd57d953dab17edf72aa4")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+a9030fef5fc59daaac8d7504740e9ae57bd9382e")]
 [assembly: System.Reflection.AssemblyProductAttribute("PostgresSmoke")]
 [assembly: System.Reflection.AssemblyTitleAttribute("PostgresSmoke")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

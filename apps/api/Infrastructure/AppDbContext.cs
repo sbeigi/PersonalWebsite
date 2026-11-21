@@ -21,6 +21,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
     public DbSet<LocalTestMailboxMessage> LocalTestMailbox => Set<LocalTestMailboxMessage>();
     public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
     public DbSet<ContentRevision> ContentRevisions => Set<ContentRevision>();
+    public DbSet<PageViewEvent> PageViewEvents => Set<PageViewEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -47,6 +48,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
         modelBuilder.Entity<MediaAsset>().HasKey(x => x.Id);
         modelBuilder.Entity<MediaAsset>().HasIndex(x => x.StorageKey).IsUnique();
         modelBuilder.Entity<MediaAsset>().HasIndex(x => new { x.Visibility, x.CreatedAt });
+        modelBuilder.Entity<MediaAsset>().HasIndex(x => new { x.ResourceContentVariantId, x.VersionNumber }).IsUnique();
+        modelBuilder.Entity<MediaAsset>().HasIndex(x => x.PreviousVersionId);
         modelBuilder.Entity<MediaAsset>().Property(x => x.OriginalFilename).HasMaxLength(255).IsRequired();
         modelBuilder.Entity<MediaAsset>().Property(x => x.ContentType).HasMaxLength(100).IsRequired();
         modelBuilder.Entity<MediaAsset>().Property(x => x.Sha256).HasMaxLength(64).IsRequired();
@@ -55,8 +58,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
         modelBuilder.Entity<MediaAsset>().Property(x => x.License).HasMaxLength(200).IsRequired();
         modelBuilder.Entity<MediaAsset>().Property(x => x.Visibility).HasMaxLength(16).IsRequired();
         modelBuilder.Entity<MediaAsset>().Property(x => x.Version).IsConcurrencyToken().IsRequired();
+        modelBuilder.Entity<MediaAsset>().HasOne<ContentVariant>().WithMany().HasForeignKey(x => x.ResourceContentVariantId).OnDelete(DeleteBehavior.SetNull);
         modelBuilder.Entity<ContentRevision>().HasKey(x => x.Id);
         modelBuilder.Entity<ContentRevision>().HasIndex(x => new { x.ContentVariantId, x.CreatedAt });
+        modelBuilder.Entity<PageViewEvent>().HasKey(x => x.Id);
+        modelBuilder.Entity<PageViewEvent>().HasIndex(x => new { x.ContentVariantId, x.ViewedAt });
+        modelBuilder.Entity<PageViewEvent>().HasOne<ContentVariant>().WithMany().HasForeignKey(x => x.ContentVariantId).OnDelete(DeleteBehavior.Cascade);
         var item = modelBuilder.Entity<ContentItem>();
         item.ToTable("content_items");
         item.HasKey(x => x.Id);

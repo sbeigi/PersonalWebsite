@@ -54,7 +54,8 @@ export function DiscussionPanel({ locale, contentId }: Readonly<{ locale: Locale
   }, [contentId, contentIdIsValid, locale, page]);
 
   useEffect(() => {
-    void loadComments();
+    const timer = window.setTimeout(() => { void loadComments(); }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadComments]);
 
   useEffect(() => {
