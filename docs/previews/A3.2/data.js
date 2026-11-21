@@ -1,0 +1,17 @@
+﻿/** @typedef {import('./contracts').Resource} Resource */
+/** @type {Resource[]} */
+export const resources = [
+ {id:'res-boundaries',createdAt:'2026-11-01T00:00:00Z',updatedAt:'2026-11-20T00:00:00Z',translations:[{id:'tr-boundaries-fa',contentId:'res-boundaries',locale:'fa',slug:'module-boundary-checklist',status:'draft',createdAt:'2026-11-01T00:00:00Z',updatedAt:'2026-11-20T00:00:00Z',seo:{title:'چک‌لیست مرز ماژول‌ها',description:'نمونهٔ آموزشی برای بررسی مرز مسئولیت‌ها',noIndex:true},data:{title:'چک‌لیست مرز ماژول‌ها',description:'پرسش‌هایی برای مرور مالکیت داده، قراردادها و جهت وابستگی میان ماژول‌ها.',category:'معماری نرم‌افزار',version:'۱.۰ نمونه',license:'در انتظار تعیین',fileType:'PDF',blocks:[{id:'block-1',type:'paragraph',text:'این چک‌لیست پیشنهادی به تیم کمک می‌کند مرزهای یک ماژول را در جلسهٔ بازبینی، با چند پرسش مشخص بررسی کند.'},{id:'block-2',type:'list',items:['مسئولیت و مالکیت داده روشن است؟','وابستگی به مدل داخلی ماژول دیگر وجود دارد؟','قرارداد و رفتار خطا مستند شده‌اند؟']}],relatedIds:['res-api']}}]},
+ {id:'res-api',createdAt:'2026-11-01T00:00:00Z',updatedAt:'2026-11-18T00:00:00Z',translations:[{id:'tr-api-fa',contentId:'res-api',locale:'fa',slug:'api-review-notes',status:'draft',createdAt:'2026-11-01T00:00:00Z',updatedAt:'2026-11-18T00:00:00Z',seo:{title:'یادداشت مرور API',description:'نمونهٔ مرور قرارداد سرویس',noIndex:true},data:{title:'یادداشت مرور قرارداد API',description:'چارچوبی برای بررسی خطاها، نسخه‌بندی و رفتار درخواست‌ها پیش از انتشار سرویس.',category:'بک‌اند و API',version:'۰.۱ نمونه',license:'در انتظار تعیین',fileType:'Markdown',blocks:[{id:'block-api',type:'paragraph',text:'این نمونه به مرور مستندات قرارداد، پاسخ‌های خطا و انتظارات مصرف‌کننده اختصاص دارد.'}],relatedIds:['res-boundaries']}}]},
+ {id:'res-data',createdAt:'2026-11-01T00:00:00Z',updatedAt:'2026-11-15T00:00:00Z',translations:[{id:'tr-data-fa',contentId:'res-data',locale:'fa',slug:'query-review',status:'draft',createdAt:'2026-11-01T00:00:00Z',updatedAt:'2026-11-15T00:00:00Z',seo:{title:'برگهٔ مرور پرس‌وجو',description:'نمونهٔ مرور پایگاه داده',noIndex:true},data:{title:'برگهٔ مرور پرس‌وجو',description:'یادداشت‌هایی برای ثبت الگوی دسترسی، برنامهٔ اجرا و پرسش‌های مربوط به ایندکس.',category:'داده',version:'۰.۱ نمونه',license:'در انتظار تعیین',fileType:'PDF',blocks:[{id:'block-data',type:'paragraph',text:'یک الگوی پیشنهادی برای مستندسازی پرس‌وجو و شرایط اجرای آن.'}],relatedIds:['res-api']}}]}
+];
+/** @typedef {{id:string,kind:'article'|'project'|'resource'|'page'|'media',title:string,status:import('./contracts').PublicationStatus,locale:import('./contracts').Locale,updatedAt:string}} AdminItem */
+/** @type {AdminItem[]} */
+export const initialItems = [
+{id:'a1',kind:'article',title:'مرز ماژول‌ها در یک مونولیت ماژولار',status:'draft',locale:'fa',updatedAt:'۲۰۲۶-۱۱-۲۰'},
+{id:'a2',kind:'article',title:'وقتی پاسخ سرویس بیرونی دیر می‌رسد',status:'review',locale:'fa',updatedAt:'۲۰۲۶-۱۱-۱۹'},
+{id:'p1',kind:'project',title:'یکپارچه‌سازی سرویس‌های استعلام داده',status:'draft',locale:'fa',updatedAt:'۲۰۲۶-۱۱-۱۸'},
+{id:'r1',kind:'resource',title:'چک‌لیست مرز ماژول‌ها',status:'draft',locale:'fa',updatedAt:'۲۰۲۶-۱۱-۲۰'},
+{id:'page1',kind:'page',title:'صفحهٔ اصلی',status:'published',locale:'fa',updatedAt:'۲۰۲۶-۱۱-۱۷'},
+{id:'page2',kind:'page',title:'دربارهٔ من',status:'review',locale:'fa',updatedAt:'۲۰۲۶-۱۱-۱۶'},
+{id:'m1',kind:'media',title:'تصویر نویسنده',status:'draft',locale:'fa',updatedAt:'۲۰۲۶-۱۱-۱۵'}];

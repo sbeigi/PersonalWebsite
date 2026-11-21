@@ -1,0 +1,200 @@
+{
+  "results": [
+    {
+      "file": "articles",
+      "width": 1440,
+      "overflow": false,
+      "lang": "fa",
+      "dir": "rtl",
+      "h1": 1,
+      "brokenImages": 0,
+      "bodyFont": "Vazirmatn, Tahoma, sans-serif",
+      "prose": null,
+      "code": null
+    },
+    {
+      "file": "articles",
+      "width": 768,
+      "overflow": false,
+      "lang": "fa",
+      "dir": "rtl",
+      "h1": 1,
+      "brokenImages": 0,
+      "bodyFont": "Vazirmatn, Tahoma, sans-serif",
+      "prose": null,
+      "code": null
+    },
+    {
+      "file": "articles",
+      "width": 390,
+      "overflow": false,
+      "lang": "fa",
+      "dir": "rtl",
+      "h1": 1,
+      "brokenImages": 0,
+      "bodyFont": "Vazirmatn, Tahoma, sans-serif",
+      "prose": null,
+      "code": null
+    },
+    {
+      "file": "articles",
+      "width": 320,
+      "overflow": false,
+      "lang": "fa",
+      "dir": "rtl",
+      "h1": 1,
+      "brokenImages": 0,
+      "bodyFont": "Vazirmatn, Tahoma, sans-serif",
+      "prose": null,
+      "code": null
+    },
+    {
+      "file": "article",
+      "width": 1440,
+      "overflow": false,
+      "lang": "fa",
+      "dir": "rtl",
+      "h1": 1,
+      "brokenImages": 0,
+      "bodyFont": "Vazirmatn, Tahoma, sans-serif",
+      "prose": {
+        "size": "18px",
+        "width": 720
+      },
+      "code": {
+        "dir": "ltr",
+        "size": "15px"
+      }
+    },
+    {
+      "file": "article",
+      "width": 768,
+      "overflow": false,
+      "lang": "fa",
+      "dir": "rtl",
+      "h1": 1,
+      "brokenImages": 0,
+      "bodyFont": "Vazirmatn, Tahoma, sans-serif",
+      "prose": {
+        "size": "18px",
+        "width": 480
+      },
+      "code": {
+        "dir": "ltr",
+        "size": "15px"
+      }
+    },
+    {
+      "file": "article",
+      "width": 390,
+      "overflow": false,
+      "lang": "fa",
+      "dir": "rtl",
+      "h1": 1,
+      "brokenImages": 0,
+      "bodyFont": "Vazirmatn, Tahoma, sans-serif",
+      "prose": {
+        "size": "18px",
+        "width": 346
+      },
+      "code": {
+        "dir": "ltr",
+        "size": "15px"
+      }
+    },
+    {
+      "file": "article",
+      "width": 320,
+      "overflow": false,
+      "lang": "fa",
+      "dir": "rtl",
+      "h1": 1,
+      "brokenImages": 0,
+      "bodyFont": "Vazirmatn, Tahoma, sans-serif",
+      "prose": {
+        "size": "17px",
+        "width": 288
+      },
+      "code": {
+        "dir": "ltr",
+        "size": "15px"
+      }
+    },
+    {
+      "file": "case-study",
+      "width": 1440,
+      "overflow": false,
+      "lang": "fa",
+      "dir": "rtl",
+      "h1": 1,
+      "brokenImages": 0,
+      "bodyFont": "Vazirmatn, Tahoma, sans-serif",
+      "prose": {
+        "size": "18px",
+        "width": 720
+      },
+      "code": null
+    },
+    {
+      "file": "case-study",
+      "width": 768,
+      "overflow": false,
+      "lang": "fa",
+      "dir": "rtl",
+      "h1": 1,
+      "brokenImages": 0,
+      "bodyFont": "Vazirmatn, Tahoma, sans-serif",
+      "prose": {
+        "size": "18px",
+        "width": 480
+      },
+      "code": null
+    },
+    {
+      "file": "case-study",
+      "width": 390,
+      "overflow": false,
+      "lang": "fa",
+      "dir": "rtl",
+      "h1": 1,
+      "brokenImages": 0,
+      "bodyFont": "Vazirmatn, Tahoma, sans-serif",
+      "prose": {
+        "size": "18px",
+        "width": 346
+      },
+      "code": null
+    },
+    {
+      "file": "case-study",
+      "width": 320,
+      "overflow": false,
+      "lang": "fa",
+      "dir": "rtl",
+      "h1": 1,
+      "brokenImages": 0,
+      "bodyFont": "Vazirmatn, Tahoma, sans-serif",
+      "prose": {
+        "size": "17px",
+        "width": 288
+      },
+      "code": null
+    }
+  ],
+  "interactions": [
+    "load more",
+    "empty and reset",
+    "category",
+    "sort",
+    "Persian normalization",
+    "abstract disclosure",
+    "mobile menu and Escape",
+    "theme",
+    "contact dialog and Escape",
+    "TOC anchor",
+    "code copy status",
+    "LTR layout smoke",
+    "reduced motion"
+  ],
+  "errors": []
+}

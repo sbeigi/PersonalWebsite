@@ -261,7 +261,9 @@ Preview entry: `previews/A2/index.html`; standalone files `concept-a.html` and `
 - Browser discovery returned ?browser access host is unavailable?. Rendered screenshots, physical viewport overflow checks, keyboard and visual QA could not be completed in this environment. Responsive rules exist for 320/390/768/1440px but are not claimed as visually verified. Owner review and rendered QA remain pending.
 - Both concepts remained PROPOSED at the historical handoff. The owner subsequently rejected and undid them. Their implementation and checks below are historical, not evidence for the current preview.
 
-## A2 — reference-led Quiet Luxury (PROPOSED)
+## A2 — reference-led Quiet Luxury (visual direction approved)
+
+Current approval supersedes historical proposed labels: owner explicitly approved A1 and A2 direction in the A3.1 request on 2026-11-20. Minor A2 polish is non-blocking. A1 decisions remain preserved.
 
 ### A2-Polish implementation note
 
@@ -271,7 +273,7 @@ The checkout is an isolated HTML preview, with no Next.js project or `public/ima
 
 Browser QA remains incomplete: browser host unavailable, native tab selection failed with unavailable coordinate geometry, and screenshot capture returned a different application. No reliable screenshots, console/network inspection or rendered overflow results are claimed. Dedicated artwork matches the reference's materials and motifs, but exact scene arrangement differs; the more prominent portrait makes About taller. Final desktop/mobile visual approval remains pending. No A3, B1 or backend work started.
 
-**Status: PROPOSED; owner browser approval pending.** A1 is approved and preserved above the A2 sections. The latest owner instruction requests one reference-led preview, superseding the historical two-concept request for this execution. The approved project plan is unchanged; A3, B1 and backend remain unstarted.
+**Current status (2026-11-20): A2 visual direction approved by owner; minor polish is non-blocking.** Earlier implementation and QA notes record historical handoffs. A1 is approved and preserved above the A2 sections. The latest owner instruction requests one reference-led preview, superseding the historical two-concept request for this execution. The approved project plan is unchanged; A3, B1 and backend remain unstarted.
 
 ### Authority and reference interpretation
 
@@ -331,3 +333,78 @@ Project controls open resume-derived summaries marked for review. The about disc
 - The artifact is ready for local manual review; visual matching and responsive acceptance remain unverified. No owner approval is inferred.
 
 From the repository root: `python -m http.server 4173 --bind 127.0.0.1 --directory docs/previews/A2`, then open `http://127.0.0.1:4173/`. See `previews/A2/README.md` for review instructions. Await owner browser approval; do not start A3, B1 or backend.
+
+## A3.1 — Articles and Case Study previews (in review)
+
+Authorized deliverables: Articles listing/detail and Case Study detail only. Primary reference is actual A2 HTML/CSS, reused without homepage changes. PROJECT_PLAN.md and approved A1 decisions remain unchanged. A3.2, Resources/Admin and Phase B are outside this task.
+
+Tokens: A2 ivory #F8F4EE, paper #FCF9F4, ink #182324, teal #164E4B, gold #896637; local Vazirmatn, SM branding, shared header/footer/buttons/gutters. Listing uses a featured split composition and editorial rows with search/topic/sort/load-more/empty states. Detail templates use a desktop contents rail and max 720px reading column; mobile contents are collapsible. Persian body 18px/2.15 (17px at 320px); selectable 15px LTR code scrolls locally and provides copy feedback. Conceptual diagrams include prose equivalents. Logical CSS supports future LTR; no translations are claimed.
+
+All article examples, dates and reading times are labeled drafts/samples. Only the featured article has full detail; other drafts have expandable abstracts. Case-study role themes reuse approved plan/A2 material. Its educational diagram and candidate tradeoffs are not claims about private architecture. Actual project role scope, stack, outcomes and publication wording still require approval; no metrics, customer names or new achievements were invented. Contact CTA explains that no public contact channel is verified.
+
+Deliverables: previews/A3.1/{articles.html,article.html,case-study.html,styles.css,preview.js,README.md,evidence/}. See README for local routes. Final headless Chrome QA covered all templates at 1440/768/390/320px, RTL, LTR code, overflow, interaction states and LTR layout smoke. Screenshots visually reviewed. No runtime/asset failures in final run. Framework build/lint do not apply to this buildless repository. Full accessibility, performance and cross-browser audits are not claimed. A3.1 stops In review for owner approval.
+
+### A3.1-R editorial refinement — 2026-11-21
+
+Owner requested refinement and has not approved A3.1. Shared editorial width/spacing/type tokens, 800px article reading column, desktop TOC and repositioned tablet/mobile TOC, compact listing and toolbar, and 1040px case-study grid with wider diagram and side-by-side decision sections are in `previews/A3.1/styles.css`. `case-study.html` adds explicitly unverified implementation and lessons sections. A2 and plan remain unchanged. Existing examples remain drafts.
+
+Chrome checks passed for three templates at 1440, 1024, 768 and 390px: no page overflow, errors or failed assets; LTR 15px code, 18px desktop/17px mobile prose. Search, filters, loading more, empty state, menu, theme, modal, TOC, copy feedback, LTR smoke and reduced motion passed. Desktop/mobile screenshots and measured dimensions are in `previews/A3.1/evidence/A3.1-R/`. Framework build/lint not applicable; full accessibility and cross-browser audits not performed. Await owner review; A3.2 not started.
+
+## A3.2 — Resource library and dynamic content administration (in review)
+
+Owner provisionally accepted A3.1; minor typography/content-width concerns are deferred to frontend QA. A1/A2 remain approved. A3.2 supplies public resource listing/detail plus a productive content-admin preview, typed preliminary contracts and fixtures in `previews/A3.2/`. No production CMS or backend has been implemented.
+
+Content is admin-managed and template-driven: articles, projects, resources, home/about sections, media and SEO must be editable without source changes. Support reviewed Persian, English and Turkish content with stable relationships, per-locale slugs, workflow states and timestamps. Require preview before publication. Published translated content uses SEO-friendly locale/slug routes with appropriate canonical/hreflang and redirects. Publishing/unpublishing/archive or content, slug, SEO and relevant media changes must revalidate affected pages, listings and metadata after successful writes. Media management and no hardcoded production content are requirements. Do not infer that static A2/A3.1 preview artifacts already implement these requirements. Detailed boundaries and local routes are in `previews/A3.2/README.md`; existing architecture and PROJECT_PLAN.md remain unchanged.
+
+Visual pattern: Quiet Luxury public library uses editorial rows, search/category, file metadata and an unavailable-download panel. Admin uses compact workspace navigation, content tables, independent translation fields, preview and publishing controls; it shares brand color and type without decorative public styling. Content is illustrative and unapproved. Five views tested at 1440/1024/768/390/320; interactions and basic automated axe checks passed as detailed in README. Full accessibility and cross-browser audit remain future gates. Stop for owner approval; no Phase B.
+
+
+---
+
+## Current design authority — Owner-approved direction and remaining implementation UX (2026-11-21)
+
+**Supersession note:** Sections above retain A1 and historical A2 proposals for provenance. The **reference-led Quiet Luxury A2 design**, not the rejected A/B concepts or the earlier slate/blue palette, is the current approved public design. A3.1 is provisionally accepted with readability fixes deferred to production QA; A3.2 admin/resources direction is approved. A3.3 remains in progress in the uploaded execution tracker: these are **requirements**, not claims of completed previews or owner approval. Do not undo the approved homepage or overwrite live A3.3 work.
+
+### Visual and copy rules
+
+- Public palette: canvas `#F8F4EE`, paper `#FCF9F4`, deep ink `#182324`, teal `#164E4B`, restrained gold `#896637`, warm rule `#DFD5C8`. Use the actual A2 tokens/assets as implementation source, not a second design system. Maintain functional high-contrast dark mode with verified combinations.
+- Quiet Luxury = restrained detail, not microscopic type. At rendered viewport sizes, article text targets 17–18px with an appropriate ~1.8–1.9 Persian line height; code 14–15px, direction `ltr`; desktop reading column around 760–820px and case-study layout up to 1040px with diagram room. Use actual browser measurement instead of interpreting scaled tall screenshots as rendered font sizes. A responsive TOC belongs beside the desktop article, and collapses sensibly on narrow screens.
+- Approved homepage has real photographic portrait with headroom and hands cropped out in About, dedicated architectural glass-panel `.NET` hero, editorial three-project presentation. Do not substitute fake author photos, fake metrics, generic SaaS hero cards or unrelated animations. Preserve artwork aspect ratio and integrate asset background with page canvas.
+- Site copy is human, technically precise and sourced to approved public professional facts; never invent a customer, private architecture, result, or automatic translation. Where unapproved, use clearly labeled unpublished draft content only. Admin copy is functional and dense rather than decorative.
+- Public `fa` is RTL, `en` and `tr` LTR; use logical CSS; language-aware fonts, dates, navigation and isolated inline technical/code terms. Empty/untranslated content does not silently appear in the wrong locale.
+
+### Dynamic public content acceptance
+
+- Public pages are generic templates consuming server-side content providers/typed contracts, not separate hand-coded content HTML. Articles, case studies and resources have stable IDs and per-locale slug/SEO relationships; Home/About can be edited as structured sections. The owner admin can add/edit/publish/unpublish without code edits or app rebuilds. Preview drafts are private and no-index; public pages reflect published content and invalidate the right caches after mutations.
+- Article: title, summary, author, dates, tags/category, references, structured blocks/Markdown, syntax-highlighted C# with copy, diagrams/tables, related items, reading TOC, comment section.
+- Case study: context, explicit verified role, constraints, diagrams/tradeoffs, public-safe evidence/outcomes, related articles, discussion section; wider layout than generic blog where needed.
+- Resource: listing/filter/search plus detail, version, license/attribution, format, checksum if available, file status, secure download, related resources. File-type labels must never wrap awkwardly or become unreadable.
+
+### Reader account pages and UX (mandatory MVP)
+
+- Register: display name, unique username, email, password, clear validation and privacy/terms notices; optional phone only, never block registration on unavailable SMS. Send email verification; show a distinct unverified account state and safe resend action.
+- Login with email **or** username and password, remember session safely, logout, password-change and forgot/reset password via verified email. Recovery flows have consistent generic responses, expiry/attempt limits and no email enumeration. SMS fallback is only shown when a verified number and configured provider support it. Google login is not an MVP dependency.
+- Profile/preferences: edit display name/avatar and non-sensitive details, verified-contact status, communication preferences, session management and account removal with proper confirmation. When signed in, the comment composer never asks to re-enter name or email. Public reading always works without an account.
+- Pages must have accessible form errors and states (idle, submitting, verify email, expired, rate limited, success without premature claims), keyboard flow, 320–1440px responsiveness, locale-aware messages.
+
+### Comments and moderation UX (mandatory MVP)
+
+- After each article/case-study: threaded comments and author/admin replies (max two levels); author display name/date, sort/pagination, pending moderation confirmation, empty/validation/error/loading states. Clear signed-out prompt to log in and return to the same content. No private email/phone on public pages.
+- CAPTCHA occurs at each submit, including logged-in submissions; client cannot claim success until API confirms verification and pending moderation. The challenge must be accessible; if unavailable, show clear retry/support guidance. Do not silently bypass production protection.
+- Admin comments queue: Pending/Approved/Rejected/Spam, source link, author, search/filter, one-click moderation with permission checks, bulk actions, admin replies and audit records. Dashboard shows actionable pending count. Never put moderation buttons in public pages.
+
+### Notifications and consent UX
+
+- Account/security transactional messages: verification, password recovery, relevant security changes. Reader reply and moderation updates use user-configurable email preferences. Marketing/newsletter subscription is explicit and independent, with double opt-in/unsubscribe. Provide a settings page and confirmation/error states.
+- In-app center and verified-phone SMS can be added later; when providers are not configured, show honest unavailable or development-only states, never fake delivery claims.
+
+### Production Admin UX
+
+- Keep the A3.2 practical sidebar/dashboard/table/edit patterns. Add secured Readers (minimum account lookup/status without exposing secrets), Comments moderation and Notifications/Newsletter settings, and a structured multi-locale editor for Home/About, Projects, Articles and Resources.
+- Provide actual editor save, preview, publish/unpublish and media/SEO workflows once the API exists, with unsaved-change/concurrency protection, authorization checks and audit. Preview/sample-only labels are not production functionality.
+
+### Explicitly pending verification
+
+- Final A3.3 screen previews and contract files must be reconciled against the real working tree before continued implementation; uploaded tracker lists A3.3 as `In progress`.
+- Final owner approval for public-facing facts, professional project details, original translations, contact links and real marketing copy is separate from UI approval.
+- Accessibility, Safari/cross-browser, multi-device and production performance scores are future verified release gates, not historical test passes.

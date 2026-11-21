@@ -1,0 +1,63 @@
+services:
+  database:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: personalbranding
+      POSTGRES_USER: personalbranding
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD:?Set LOCAL_DB_PASSWORD for the local database}
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - local_postgres:/var/lib/postgresql/data
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U personalbranding -d personalbranding"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  api:
+    build: ./apps/api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Security__DataProtectionKeysPath: /var/lib/personalbranding/dpkeys
+      Media__StorageRoot: /var/lib/personalbranding/media
+      Security__AllowInsecureTrustedProxyHttp: 'true'
+      Security__TrustedProxyAddresses__0: ${LOCAL_WEB_IP:-172.30.0.10}
+      Security__TrustedProxyHosts__0: api:8080
+      Security__AllowedOrigins__0: http://127.0.0.1:3187
+      Security__AllowedOrigins__1: http://localhost:3187
+      ConnectionStrings__Database: Host=database;Port=5432;Database=personalbranding;Username=personalbranding;Password=${LOCAL_DB_PASSWORD:?Set LOCAL_DB_PASSWORD for the local database}
+    volumes:
+      - local_api_keys:/var/lib/personalbranding/dpkeys
+      - local_media:/var/lib/personalbranding/media
+    ports:
+      - "127.0.0.1:5187:8080"
+    networks:
+      app_net:
+        ipv4_address: ${LOCAL_API_IP:-172.30.0.20}
+    depends_on:
+      database:
+        condition: service_healthy
+  web:
+    build: ./apps/web
+    environment:
+      API_BASE_URL: http://api:8080
+    ports:
+      - "127.0.0.1:3187:3000"
+    networks:
+      app_net:
+        ipv4_address: ${LOCAL_WEB_IP:-172.30.0.10}
+    depends_on:
+      api:
+        condition: service_started
+volumes:
+  local_postgres:
+  local_api_keys:
+  local_media:
+
+networks:
+  app_net:
+    ipam:
+      config:
+        - subnet: ${LOCAL_SUBNET:-172.30.0.0/24}

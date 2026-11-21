@@ -1,6 +1,6 @@
 # A2 — Quiet Luxury homepage preview
 
-**Status: PROPOSED. Owner browser approval is pending.**
+**Current status (2026-11-20): A2 visual direction APPROVED by owner with minor non-blocking polish, explicitly confirmed in the A3.1 request.** Earlier review/QA notes below are historical records; approval does not imply those checks were run.
 
 This isolated, buildless preview follows `../../design/quiet-luxury-reference.png`. It is a design artifact, not the production application. A1 and the approved project plan remain unchanged. No A3, B1, API or backend work is included.
 

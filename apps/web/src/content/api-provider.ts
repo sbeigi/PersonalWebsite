@@ -1,0 +1,86 @@
+import "server-only";
+import type { Locale } from "@/i18n/locales";
+
+export type PublicContentKind = "Page" | "Article" | "Project" | "Resource";
+export type ApiPublicItem = Readonly<{
+  id: string;
+  kind: string;
+  locale: Locale;
+  slug: string;
+  title: string;
+  summary: string | null;
+  body?: string;
+  seo?: Readonly<{ title: string | null; description: string | null }>;
+  publishedAt: string | null;
+  version?: string;
+}>;
+
+export class ContentServiceUnavailableError extends Error {
+  constructor(message = "Public content service is unavailable") {
+    super(message);
+    this.name = "ContentServiceUnavailableError";
+  }
+}
+
+function apiBaseUrl() {
+  const value = process.env.API_BASE_URL?.trim().replace(/\/$/, "");
+  if (!value) throw new ContentServiceUnavailableError("API_BASE_URL is not configured");
+  return value;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function parseItem(value: unknown): ApiPublicItem {
+  if (!isRecord(value) || typeof value.id !== "string" || typeof value.kind !== "string" ||
+      typeof value.locale !== "string" || !["fa", "en", "tr"].includes(value.locale) ||
+      typeof value.slug !== "string" || typeof value.title !== "string" ||
+      !(typeof value.summary === "string" || value.summary === null) ||
+      !(typeof value.publishedAt === "string" || value.publishedAt === null) ||
+      (value.body !== undefined && typeof value.body !== "string")) {
+    throw new ContentServiceUnavailableError("Public content response has an invalid shape");
+  }
+  return value as ApiPublicItem;
+}
+
+async function requestPublic(path: string): Promise<Response> {
+  try {
+    return await fetch(`${apiBaseUrl()}/api/v1/public/${path}`, {
+      cache: "no-store",
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    throw new ContentServiceUnavailableError();
+  }
+}
+
+export async function getPublicItem(kind: PublicContentKind, locale: Locale, slug: string): Promise<ApiPublicItem | null> {
+  const response = await requestPublic(`${kind}/${locale}/${encodeURIComponent(slug)}`);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new ContentServiceUnavailableError(`Public content service returned ${response.status}`);
+  try {
+    const item = parseItem(await response.json());
+    if (item.locale !== locale || !item.slug || item.kind.toLowerCase() !== kind.toLowerCase()) return null;
+    return item;
+  } catch (error) {
+    if (error instanceof ContentServiceUnavailableError) throw error;
+    throw new ContentServiceUnavailableError("Public content service returned invalid JSON");
+  }
+}
+
+export async function listPublicItems(kind: PublicContentKind, locale: Locale): Promise<readonly ApiPublicItem[]> {
+  const response = await requestPublic(`${kind}/${locale}`);
+  if (!response.ok) throw new ContentServiceUnavailableError(`Public content service returned ${response.status}`);
+  try {
+    const payload: unknown = await response.json();
+    if (!isRecord(payload) || !Array.isArray(payload.items)) throw new ContentServiceUnavailableError("Public list response has an invalid shape");
+    return payload.items.map(parseItem).filter((item) =>
+      item.locale === locale && item.kind.toLowerCase() === kind.toLowerCase() && Boolean(item.slug),
+    );
+  } catch (error) {
+    if (error instanceof ContentServiceUnavailableError) throw error;
+    throw new ContentServiceUnavailableError("Public content service returned invalid JSON");
+  }
+}
