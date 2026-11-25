@@ -163,6 +163,32 @@ namespace PersonalBranding.Api.Persistence.Migrations
                     b.Property<Guid>("ContentItemId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("FeaturedOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("HeroPrimaryActionHref")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("HeroPrimaryActionLabel")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("HeroSecondaryActionHref")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("HeroSecondaryActionLabel")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("ImageAltText")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("IsFeatured")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Locale")
                         .IsRequired()
                         .HasMaxLength(8)

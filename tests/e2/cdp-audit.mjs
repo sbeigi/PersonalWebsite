@@ -20,8 +20,9 @@ export function validateLoopbackUrl(input) {
 
 function deferred() {
   let resolve;
-  const promise = new Promise((r) => { resolve = r; });
-  return { promise, resolve };
+  let reject;
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
 }
 
 class CdpClient {
@@ -159,11 +160,15 @@ export async function auditUrls({ urls, widths = DEFAULT_WIDTHS, outDir, chromeP
               const hostname = requestUrl.hostname.toLowerCase().replace(/^\[|\]$/g, '');
               allowed = ['http:', 'https:'].includes(requestUrl.protocol) && Boolean(requestUrl.port) && ['localhost', '127.0.0.1', '::1'].includes(hostname);
             } catch { /* Non-HTTP resources are blocked. */ }
-            if (allowed) void cdp.send('Fetch.continueRequest', { requestId: event.requestId });
-            else {
-              blockedExternalRequests.push(event.request.url);
-              void cdp.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'BlockedByClient' });
-            }
+            (async () => {
+              try {
+                if (allowed) await cdp.send('Fetch.continueRequest', { requestId: event.requestId });
+                else {
+                  blockedExternalRequests.push(event.request.url);
+                  await cdp.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'BlockedByClient' });
+                }
+              } catch { /* Interception may already be resolved; ignore. */ }
+            })();
           }),
         ];
         await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });

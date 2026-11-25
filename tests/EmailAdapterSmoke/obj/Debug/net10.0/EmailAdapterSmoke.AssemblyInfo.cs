@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("EmailAdapterSmoke")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+a9030fef5fc59daaac8d7504740e9ae57bd9382e")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+0f9b191230322afb8322de11bbd247beea605d01")]
 [assembly: System.Reflection.AssemblyProductAttribute("EmailAdapterSmoke")]
 [assembly: System.Reflection.AssemblyTitleAttribute("EmailAdapterSmoke")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

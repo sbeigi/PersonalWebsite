@@ -9,7 +9,7 @@ using Npgsql;
 
 namespace PersonalBranding.Api.Content;
 
-public sealed record ContentWriteRequest(string Kind, string Locale, string Slug, string Status, string Title, string? Summary, string Body, string? SeoTitle, string? SeoDescription);
+public sealed record ContentWriteRequest(string Kind, string Locale, string Slug, string Status, string Title, string? Summary, string Body, string? SeoTitle, string? SeoDescription, string? ImageAltText, bool IsFeatured, int? FeaturedOrder, string? HeroPrimaryActionLabel, string? HeroPrimaryActionHref, string? HeroSecondaryActionLabel, string? HeroSecondaryActionHref);
 public sealed record PreviewTokenPayload(Guid ContentId, string Locale, long ExpiresAtUnix);
 public static class ContentEndpoints
 {
@@ -39,7 +39,7 @@ public static class ContentEndpoints
         if (!Enum.TryParse<ContentKind>(kind, true, out var parsedKind) || !Locales.Contains(locale)) return Results.NotFound();
         ctx.Response.Headers.CacheControl = "no-store";
         var items = await db.ContentVariants.AsNoTracking().Where(x => x.Locale == locale && x.Status == PublicationStatus.Published && x.ContentItem.Kind == parsedKind)
-            .OrderByDescending(x => x.PublishedAt).Take(100).Select(x => new { id = x.ContentItemId, kind = x.ContentItem.Kind.ToString(), x.Locale, x.Slug, x.Title, summary = x.Summary ?? string.Empty, x.PublishedAt, x.Version }).ToListAsync(ct);
+            .OrderByDescending(x => x.IsFeatured ? 1 : 0).ThenByDescending(x => x.FeaturedOrder).ThenByDescending(x => x.PublishedAt).Take(100).Select(x => new { id = x.ContentItemId, kind = x.ContentItem.Kind.ToString(), x.Locale, x.Slug, x.Title, summary = x.Summary ?? string.Empty, x.PublishedAt, x.Version, x.IsFeatured, x.FeaturedOrder }).ToListAsync(ct);
         return Results.Ok(new { items });
     }
     private static async Task<IResult> PublicRead(string kind, string locale, string slug, AppDbContext db, HttpContext ctx, CancellationToken ct)
@@ -48,7 +48,7 @@ public static class ContentEndpoints
         var row = await db.ContentVariants.AsNoTracking().Include(x => x.ContentItem).FirstOrDefaultAsync(x => x.Locale == locale && x.Slug == slug && x.Status == PublicationStatus.Published && x.ContentItem.Kind == parsedKind, ct);
         if (row is null) return Results.NotFound();
         ctx.Response.Headers.CacheControl = "no-store";
-        return Results.Json(new { id = row.ContentItemId, kind = row.ContentItem.Kind.ToString(), locale = row.Locale, slug = row.Slug, title = row.Title, summary = row.Summary, body = row.Body, seo = new { title = row.SeoTitle, description = row.SeoDescription }, publishedAt = row.PublishedAt, version = row.Version });
+        return Results.Json(new { id = row.ContentItemId, kind = row.ContentItem.Kind.ToString(), locale = row.Locale, slug = row.Slug, title = row.Title, summary = row.Summary, body = row.Body, seo = new { title = row.SeoTitle, description = row.SeoDescription }, imageAlt = row.ImageAltText, isFeatured = row.IsFeatured, featuredOrder = row.FeaturedOrder, hero = new { primary = new { label = row.HeroPrimaryActionLabel, href = row.HeroPrimaryActionHref }, secondary = new { label = row.HeroSecondaryActionLabel, href = row.HeroSecondaryActionHref } }, publishedAt = row.PublishedAt, version = row.Version });
     }
     private static async Task<IResult> AdminList(string? kind, string? locale, string? status, AppDbContext db, HttpContext ctx, CancellationToken ct)
     {
@@ -57,14 +57,14 @@ public static class ContentEndpoints
         if (kind is not null && Enum.TryParse<ContentKind>(kind, true, out var parsedKind)) query = query.Where(x => x.ContentItem.Kind == parsedKind);
         if (locale is not null && Locales.Contains(locale)) query = query.Where(x => x.Locale == locale);
         if (status is not null && Enum.TryParse<PublicationStatus>(status, true, out var parsedStatus)) query = query.Where(x => x.Status == parsedStatus);
-        return Results.Ok(await query.OrderByDescending(x => x.UpdatedAt).Take(200).Select(x => new { id = x.ContentItemId, ownerId = x.ContentItem.OwnerId, x.Id, kind = x.ContentItem.Kind.ToString(), x.Locale, x.Slug, status = x.Status.ToString(), x.Title, x.Summary, x.SeoTitle, x.SeoDescription, x.PublishedAt, x.UpdatedAt, x.Version }).ToListAsync(ct));
+        return Results.Ok(await query.OrderByDescending(x => x.UpdatedAt).Take(200).Select(x => new { id = x.ContentItemId, ownerId = x.ContentItem.OwnerId, x.Id, kind = x.ContentItem.Kind.ToString(), x.Locale, x.Slug, status = x.Status.ToString(), x.Title, x.Summary, x.SeoTitle, x.SeoDescription, x.ImageAltText, x.IsFeatured, x.FeaturedOrder, x.HeroPrimaryActionLabel, x.HeroPrimaryActionHref, x.HeroSecondaryActionLabel, x.HeroSecondaryActionHref, x.PublishedAt, x.UpdatedAt, x.Version }).ToListAsync(ct));
     }
     private static async Task<IResult> AdminRead(Guid id, string locale, AppDbContext db, HttpContext ctx, CancellationToken ct)
     {
         ctx.Response.Headers.CacheControl = "no-store";
         if (!Locales.Contains(locale)) return Results.NotFound();
         var x = await db.ContentVariants.AsNoTracking().Include(v => v.ContentItem).FirstOrDefaultAsync(v => v.ContentItemId == id && v.Locale == locale, ct);
-        return x is null ? Results.NotFound() : Results.Ok(new { id = x.ContentItemId, ownerId = x.ContentItem.OwnerId, x.Id, kind = x.ContentItem.Kind.ToString(), x.Locale, x.Slug, status = x.Status.ToString(), x.Title, x.Summary, x.Body, x.SeoTitle, x.SeoDescription, x.PublishedAt, x.UpdatedAt, x.Version });
+        return x is null ? Results.NotFound() : Results.Ok(new { id = x.ContentItemId, ownerId = x.ContentItem.OwnerId, x.Id, kind = x.ContentItem.Kind.ToString(), x.Locale, x.Slug, status = x.Status.ToString(), x.Title, x.Summary, x.Body, x.SeoTitle, x.SeoDescription, x.ImageAltText, x.IsFeatured, x.FeaturedOrder, x.HeroPrimaryActionLabel, x.HeroPrimaryActionHref, x.HeroSecondaryActionLabel, x.HeroSecondaryActionHref, x.PublishedAt, x.UpdatedAt, x.Version });
     }
     private static async Task<IResult> Create(ContentWriteRequest req, ClaimsPrincipal p, AppDbContext db, CancellationToken ct)
     {
@@ -75,7 +75,7 @@ public static class ContentEndpoints
         var row = Make(item.Id, req, now); item.Variants.Add(row); db.ContentItems.Add(item);
         db.ContentRevisions.Add(Revision(row, p, now));
         db.AuditRecords.Add(Audit(p, "content.create", item.Id, now)); try { await db.SaveChangesAsync(ct); } catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return Results.Conflict(new { error = "slug_already_exists" }); }
-        return Results.Created($"/api/v1/content/{item.Id}/{row.Locale}", new { id = item.Id, locale = row.Locale, version = row.Version });
+        return Results.Created($"/api/v1/content/{item.Id}/{row.Locale}", new { id = item.Id, locale = row.Locale, version = row.Version, isFeatured = row.IsFeatured, featuredOrder = row.FeaturedOrder, imageAltText = row.ImageAltText, heroPrimaryActionLabel = row.HeroPrimaryActionLabel, heroPrimaryActionHref = row.HeroPrimaryActionHref, heroSecondaryActionLabel = row.HeroSecondaryActionLabel, heroSecondaryActionHref = row.HeroSecondaryActionHref });
     }
     private static async Task<IResult> CreateTranslation(Guid id, string locale, ContentWriteRequest req, ClaimsPrincipal p, AppDbContext db, CancellationToken ct)
     {
@@ -86,7 +86,7 @@ public static class ContentEndpoints
         if (await db.ContentVariants.AnyAsync(x => x.Locale == locale && x.Slug == req.Slug, ct)) return Results.Conflict(new { error = "slug_already_exists" });
         var now = DateTimeOffset.UtcNow; var row = Make(id, req, now); item.UpdatedAt = now; item.Variants.Add(row);
         db.ContentRevisions.Add(Revision(row, p, now)); db.AuditRecords.Add(Audit(p, "content.translation.create", id, now)); try { await db.SaveChangesAsync(ct); } catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return Results.Conflict(new { error = "slug_already_exists" }); }
-        return Results.Created($"/api/v1/content/{id}/{locale}", new { id, locale, version = row.Version });
+        return Results.Created($"/api/v1/content/{id}/{locale}", new { id, locale, version = row.Version, isFeatured = row.IsFeatured, featuredOrder = row.FeaturedOrder, imageAltText = row.ImageAltText, heroPrimaryActionLabel = row.HeroPrimaryActionLabel, heroPrimaryActionHref = row.HeroPrimaryActionHref, heroSecondaryActionLabel = row.HeroSecondaryActionLabel, heroSecondaryActionHref = row.HeroSecondaryActionHref });
     }
     private static async Task<IResult> Update(Guid id, string locale, ContentWriteRequest req, [FromHeader(Name = "If-Match")] string? ifMatch, ClaimsPrincipal p, AppDbContext db, CancellationToken ct)
     {
@@ -101,7 +101,7 @@ public static class ContentEndpoints
         db.ContentRevisions.Add(Revision(row, p, row.UpdatedAt));
         db.AuditRecords.Add(Audit(p, "content.update", id, row.UpdatedAt));
         try { await db.SaveChangesAsync(ct); } catch (DbUpdateConcurrencyException) { return Results.Conflict(new { error = "version_conflict" }); } catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return Results.Conflict(new { error = "slug_already_exists" }); }
-        return Results.Ok(new { id, locale, version = row.Version });
+        return Results.Ok(new { id, locale, version = row.Version, isFeatured = row.IsFeatured, featuredOrder = row.FeaturedOrder, imageAltText = row.ImageAltText, heroPrimaryActionLabel = row.HeroPrimaryActionLabel, heroPrimaryActionHref = row.HeroPrimaryActionHref, heroSecondaryActionLabel = row.HeroSecondaryActionLabel, heroSecondaryActionHref = row.HeroSecondaryActionHref });
     }
     private static async Task<IResult> Publish(Guid id, string locale, [FromHeader(Name = "If-Match")] string? ifMatch, ClaimsPrincipal p, AppDbContext db, CancellationToken ct)
     {
@@ -157,11 +157,12 @@ public static class ContentEndpoints
         return Results.Ok(new { id, locale, status = row.Status.ToString(), version = row.Version });
     }
     private static ContentVariant Make(Guid id, ContentWriteRequest r, DateTimeOffset now) { var x = new ContentVariant { ContentItemId = id, Locale = r.Locale, UpdatedAt = now }; Apply(x,r); return x; }
-    private static void Apply(ContentVariant x, ContentWriteRequest r) { x.Locale=r.Locale; x.Slug=r.Slug.Trim(); x.Status=Enum.Parse<PublicationStatus>(r.Status,true); x.Title=r.Title.Trim(); x.Summary=Plain(r.Summary,1000); x.Body=Plain(r.Body,100_000) ?? string.Empty; x.SeoTitle=Plain(r.SeoTitle,240); x.SeoDescription=Plain(r.SeoDescription,500); x.PublishedAt=x.Status==PublicationStatus.Published ? x.PublishedAt ?? DateTimeOffset.UtcNow : null; }
-    private static bool Valid(ContentWriteRequest r) => r.Kind is not null && r.Locale is not null && r.Status is not null && r.Slug is not null && r.Title is not null && r.Body is not null && Kinds.Contains(r.Kind,StringComparer.OrdinalIgnoreCase) && Locales.Contains(r.Locale) && States.Contains(r.Status,StringComparer.OrdinalIgnoreCase) && r.Slug.Length is >0 and <=180 && r.Slug.All(c => char.IsAsciiLetterOrDigit(c) || c=='-' || c=='_') && r.Title.Trim().Length is >0 and <=240 && r.Body.Length <=100_000;
+    private static void Apply(ContentVariant x, ContentWriteRequest r) { x.Locale=r.Locale; x.Slug=r.Slug.Trim(); x.Status=Enum.Parse<PublicationStatus>(r.Status,true); x.Title=r.Title.Trim(); x.Summary=Plain(r.Summary,1000); x.Body=Plain(r.Body,100_000) ?? string.Empty; x.SeoTitle=Plain(r.SeoTitle,240); x.SeoDescription=Plain(r.SeoDescription,500); x.ImageAltText=Plain(r.ImageAltText,500); x.HeroPrimaryActionLabel=Plain(r.HeroPrimaryActionLabel,240); x.HeroPrimaryActionHref=Plain(r.HeroPrimaryActionHref,500); x.HeroSecondaryActionLabel=Plain(r.HeroSecondaryActionLabel,240); x.HeroSecondaryActionHref=Plain(r.HeroSecondaryActionHref,500); x.IsFeatured=r.IsFeatured; x.FeaturedOrder=r.FeaturedOrder; x.PublishedAt=x.Status==PublicationStatus.Published ? x.PublishedAt ?? DateTimeOffset.UtcNow : null; }
+    private static bool Valid(ContentWriteRequest r) => r.Kind is not null && r.Locale is not null && r.Status is not null && r.Slug is not null && r.Title is not null && r.Body is not null && Kinds.Contains(r.Kind,StringComparer.OrdinalIgnoreCase) && Locales.Contains(r.Locale) && States.Contains(r.Status,StringComparer.OrdinalIgnoreCase) && r.Slug.Length is >0 and <=180 && r.Slug.All(c => char.IsAsciiLetterOrDigit(c) || c=='-' || c=='_') && r.Title.Trim().Length is >0 and <=240 && r.Body.Length <=100_000 && (r.ImageAltText is null or { Length: <=500 }) && (r.HeroPrimaryActionLabel is null or { Length: <=240 }) && (r.HeroPrimaryActionHref is null or { Length: <=500 } && IsSafeUrl(r.HeroPrimaryActionHref)) && (r.HeroSecondaryActionLabel is null or { Length: <=240 }) && (r.HeroSecondaryActionHref is null or { Length: <=500 } && IsSafeUrl(r.HeroSecondaryActionHref)) && (r.FeaturedOrder is null or >= 0 and <= 999);
     private static bool CanEditTransition(PublicationStatus current, PublicationStatus next) => current switch { PublicationStatus.Draft => next is PublicationStatus.Draft or PublicationStatus.Review, PublicationStatus.Review => next is PublicationStatus.Review or PublicationStatus.Draft, _ => false };
     private static string? Plain(string? s,int max) { if (s is null) return null; var text=System.Text.RegularExpressions.Regex.Replace(s,"<[^>]*>"," "); text=System.Net.WebUtility.HtmlDecode(text); return text.Length>max ? text[..max] : text.Trim(); }
+    private static bool IsSafeUrl(string? url) { if (string.IsNullOrWhiteSpace(url)) return true; var trimmed = url.Trim(); if (trimmed.StartsWith("/", StringComparison.Ordinal)) return true; if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)) return false; return uri.Scheme is "http:" or "https:"; }
     private static AuditRecord Audit(ClaimsPrincipal p,string action,Guid id,DateTimeOffset now) { Guid? actor = Guid.TryParse(p.FindFirstValue(ClaimTypes.NameIdentifier),out var parsed) ? parsed : null; return new() { ActorId=actor,Action=action,EntityType="content",EntityId=id.ToString(),CreatedAt=now }; }
-    private static ContentRevision Revision(ContentVariant row, ClaimsPrincipal p, DateTimeOffset at) => new() { ContentVariantId = row.Id, Version = row.Version, EditedBy = Guid.TryParse(p.FindFirstValue(ClaimTypes.NameIdentifier), out var actor) ? actor : null, SnapshotJson = System.Text.Json.JsonSerializer.Serialize(new { row.Locale, row.Slug, status = row.Status.ToString(), row.Title, row.Summary, row.Body, row.SeoTitle, row.SeoDescription, row.PublishedAt }), CreatedAt = at };
+    private static ContentRevision Revision(ContentVariant row, ClaimsPrincipal p, DateTimeOffset at) => new() { ContentVariantId = row.Id, Version = row.Version, EditedBy = Guid.TryParse(p.FindFirstValue(ClaimTypes.NameIdentifier), out var actor) ? actor : null, SnapshotJson = System.Text.Json.JsonSerializer.Serialize(new { row.Locale, row.Slug, status = row.Status.ToString(), row.Title, row.Summary, row.Body, row.SeoTitle, row.SeoDescription, row.ImageAltText, row.IsFeatured, row.FeaturedOrder, row.HeroPrimaryActionLabel, row.HeroPrimaryActionHref, row.HeroSecondaryActionLabel, row.HeroSecondaryActionHref, row.PublishedAt }), CreatedAt = at };
     private static bool IsUniqueViolation(DbUpdateException ex) => ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 }

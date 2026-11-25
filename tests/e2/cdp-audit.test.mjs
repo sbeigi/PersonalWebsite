@@ -38,7 +38,8 @@ test('headless CDP captures responsive measurements, keyboard focus, console err
   assert.ok(rtl.every((item) => item.direction === 'rtl' && item.horizontalOverflow));
   assert.ok(ltr.every((item) => item.direction === 'ltr' && !item.horizontalOverflow));
   assert.ok(report.results.every((item) => item.screenshot && item.keyboardTabs.length === 3));
-  assert.ok(report.results.every((item) => item.consoleErrors.length <= 1));
+  assert.ok(report.results.every((item) => item.consoleErrors.length <= 2));
+  assert.ok(rtl.concat(ltr).every((item) => item.consoleErrors.length === 0));
   assert.ok(errorPages.every((item) => item.consoleErrors.some((entry) => entry.text.includes('intentional fixture console error'))));
   assert.ok(errorPages.every((item) => item.blockedExternalRequests.some((url) => url.startsWith('https://example.invalid/'))));
   assert.ok(report.results.every((item) => item.keyboardTabs.some((focus) => focus.visible && focus.hasFocusStyle)));

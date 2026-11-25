@@ -4,7 +4,7 @@ type RouteContext = Readonly<{ params: Promise<{ path: string[] }> }>;
 const JSON_BODY_LIMIT = 1024 * 1024;
 const MULTIPART_BODY_LIMIT = 26 * 1024 * 1024;
 
-async function readBoundedBody(request: NextRequest, limit: number): Promise<Buffer | null> {
+export async function readBoundedBody(request: NextRequest, limit: number): Promise<Buffer | null> {
   const declaredLength = request.headers.get("content-length");
   if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > limit) return null;
   const reader = request.body?.getReader();
@@ -17,7 +17,9 @@ async function readBoundedBody(request: NextRequest, limit: number): Promise<Buf
       if (done) break;
       total += value.byteLength;
       if (total > limit) {
-        await reader.cancel();
+        // A cancel failure must not convert an intentional overflow into a 503;
+        // the caller maps a null body to HTTP 413 regardless of cancel outcome.
+        await reader.cancel().catch(() => { /* intentional */ });
         return null;
       }
       chunks.push(Buffer.from(value));

@@ -6,6 +6,7 @@ import type { HomeCard, HomeContent } from "@/content/home-provider";
 type Props = Readonly<{
   locale: Locale;
   content: HomeContent;
+  available: boolean;
 }>;
 
 function FeaturedSection({
@@ -41,10 +42,26 @@ function FeaturedSection({
   );
 }
 
-export function HomeTemplate({ locale, content }: Props) {
+export function HomeTemplate({ locale, content, available }: Props) {
   const copy = shellCopy[locale];
   const hero = content.hero;
   const profile = content.profile;
+
+  if (!available) {
+    const unavailable = {
+      fa: "خدمت محتوای در دسترس نیست. دوباره تلاش کنید.",
+      en: "The content service is unavailable. Please try again later.",
+      tr: "İçerik hizmeti kullanılamıyor. Lütfen daha sonra tekrar deneyin.",
+    }[locale];
+    return (
+      <main className="home-main" id="main">
+        <section className="home-unavailable" role="alert" aria-label={unavailable}>
+          <h1>{copy.home}</h1>
+          <p>{unavailable}</p>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="home-main" id="main">

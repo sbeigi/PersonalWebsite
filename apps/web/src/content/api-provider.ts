@@ -11,6 +11,13 @@ export type ApiPublicItem = Readonly<{
   summary: string | null;
   body?: string;
   seo?: Readonly<{ title: string | null; description: string | null }>;
+  imageAltText?: string | null;
+  isFeatured?: boolean;
+  featuredOrder?: number | null;
+  heroPrimaryActionLabel?: string | null;
+  heroPrimaryActionHref?: string | null;
+  heroSecondaryActionLabel?: string | null;
+  heroSecondaryActionHref?: string | null;
   publishedAt: string | null;
   version?: string;
 }>;
@@ -38,7 +45,14 @@ function parseItem(value: unknown): ApiPublicItem {
       typeof value.slug !== "string" || typeof value.title !== "string" ||
       !(typeof value.summary === "string" || value.summary === null) ||
       !(typeof value.publishedAt === "string" || value.publishedAt === null) ||
-      (value.body !== undefined && typeof value.body !== "string")) {
+      (value.body !== undefined && typeof value.body !== "string") ||
+      (value.imageAltText !== undefined && value.imageAltText !== null && typeof value.imageAltText !== "string") ||
+      (value.isFeatured !== undefined && typeof value.isFeatured !== "boolean") ||
+      (value.featuredOrder !== undefined && value.featuredOrder !== null && typeof value.featuredOrder !== "number") ||
+      (value.heroPrimaryActionLabel !== undefined && value.heroPrimaryActionLabel !== null && typeof value.heroPrimaryActionLabel !== "string") ||
+      (value.heroPrimaryActionHref !== undefined && value.heroPrimaryActionHref !== null && typeof value.heroPrimaryActionHref !== "string") ||
+      (value.heroSecondaryActionLabel !== undefined && value.heroSecondaryActionLabel !== null && typeof value.heroSecondaryActionLabel !== "string") ||
+      (value.heroSecondaryActionHref !== undefined && value.heroSecondaryActionHref !== null && typeof value.heroSecondaryActionHref !== "string")) {
     throw new ContentServiceUnavailableError("Public content response has an invalid shape");
   }
   return value as ApiPublicItem;

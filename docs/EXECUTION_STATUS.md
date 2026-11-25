@@ -40,8 +40,8 @@ Statuses describe tracked execution, not approval to start. Details and exact re
 | B1 | Next.js, TypeScript, Tailwind, formatting and basic tests; build runs | Done | Reconcile A3.3 and live repo; autonomous local implementation approved |
 | B2 | Global layout, theme and three-locale RTL/LTR foundation; routing tested | Done | B1 |
 | B3 | Approved homepage with reviewable placeholders where needed | Done | B2 and approved design |
-| B4 | About/Career, Projects, Articles, Resources and Contact, as separate tasks | In progress | B2 and approved designs; request each task separately |
-| B5 | Localized metadata, schema, RSS, sitemap and hreflang infrastructure | In progress | Relevant routes and locale foundation |
+| B4 | About/Career, Projects, Articles, Resources and Contact, as separate tasks | In progress | B2 and approved designs; homepage/About/Contact connected to CMS via home-provider; sitemap corrected (home only when published, supported routes only, honest 503); CMS fields (IsFeatured, FeaturedOrder, ImageAltText, hero actions) added to API and admin UI with URL validation; real publication/invalidation and DB verification still require C5 and PostgreSQL |
+| B5 | Localized metadata, schema, RSS, sitemap and hreflang infrastructure | In progress | Relevant routes and locale foundation; sitemap rewritten with CMS-driven URLs (home only when published, Article/Project/Resource sections, honest 503 when API unavailable or PUBLIC_SITE_URL missing, noindex preserved); RSS and metadata already implemented; DB verification deferred |
 | B6 | Reader authentication/profile and notification preferences UI | In progress | B2; agreed account API contract |
 | B7 | Discussion UX and admin CMS/moderation shell | In progress | B2, A3.2/A3.3; typed mock adapters |
 | C1 | ASP.NET Core API, PostgreSQL, EF Core migrations, Compose and health checks | In progress | Design gate; assigned task |
@@ -67,6 +67,7 @@ Dependencies are coordination cues; the ordered backlog and approval gates in `P
 | Date | Task | Type | Detail / next action | State |
 |---|---|---|---|---|
 | 2026-11-20 | A1 | Owner inputs | Design direction awaits visual review in A2; resume dates/experience count, public claims, assets and locale conventions need review. See `DESIGN.md` section 10. | Open; not a blocker for labeled preview |
+| 2026-11-22 | C1/E1-E3 | Blocker | PostgreSQL execution is unavailable in this environment: Docker Desktop reports "Docker Desktop is unable to start" (daemon will not run), PostgreSQL 16 binaries are uninstalled (`initdb`/`pg_ctl`/`psql`/`pg_dump` absent), and the old data directory is access-denied and deliberately left untouched. EDB binary page access from this host returned HTTP 403 (country restriction). No binary, database, production data or credentials were changed. Per owner instruction, migration application, backup/restore and DB-backed integration tests are deferred to the final stage using only a NEW isolated test database; never existing/production data. | Blocked; documented, independent work continues |
 
 ## Execution log
 
@@ -274,4 +275,70 @@ API workstream reports resource-version linkage/download authorization and priva
 
 ## Owner-requested stop and Kilo Code handoff — 2026-11-22
 
-Owner explicitly requested that work stop here and be handed to Kilo Code. Active workers were interrupted and asked for status only; they report no live server or command. Observed branch `main`, HEAD `a9030fe` (`Phase1 Of Implementation`); this commit appeared in the shared working tree and was not made by this coordinator. Current Git status contains modified/untracked application files and tracked generated PostgresSmoke bin/obj artifacts; preserve all. Updated `HANDOFF.md` supersedes older handoff paragraphs. No PostgreSQL migration/test was run. Frontend agent's last checkpoint reports build/lint/typecheck and 15/15 tests passed, with later Dockerfile configuration edits; rerun after resumption. API agent reports last builds and migration drift check passed, but later changes must be reconciled. QA's latest CDP harness changes/fixture are untested and no frontend browser audit ran. BFF overflow cancellation edge case remains open. No release candidate, end-to-end security pass, public deployment or real delivery is claimed.
+Owner explicitly requested that work stop here and be handed to Kilo Code. Active workers were interrupted and asked for status only; they report no live server or command. Verified branch `main`, HEAD `0f9b191` (`Codex finished - switch to kilo code`); the prior `a9030fe` ("Phase1 Of Implementation") is its parent. **Working tree is NOT clean at `0f9b191`** — see Git status below. Updated `HANDOFF.md` supersedes older handoff paragraphs. No PostgreSQL migration/test was run.
+
+
+## Git status (2026-11-22)
+
+Modified (tracked):
+- `apps/web/src/app/api/backend/[...path]/route.ts` — BFF cancellation fix + `readBoundedBody` exported
+- `docs/EXECUTION_STATUS.md` — this file
+- `docs/HANDOFF.md` — updated
+- `docs/RELEASE_READINESS.md` — updated
+- `docs/RELEASE_READINESS_FA.md` — untracked, new
+- `apps/web/package.json` — added `test:regression` script
+- `tests/e2/cdp-audit.mjs` — fixed `deferred()` reject + `Fetch.requestPaused` error handling
+- Build artifacts in `tests/*/bin` and `tests/*/obj`
+
+Untracked:
+- `docs/RELEASE_READINESS_FA.md`
+- `apps/web/tests/bff-overflow-regression.check.mjs` — BFF overflow regression test
+
+
+## Kilo session reconciliation — 2026-11-22 (continuation)
+
+Reconciled actual repository state (branch `main`, HEAD `0f9b191`, working tree NOT clean) against `docs/PROJECT_PLAN.md` §15, `docs/DESIGN.md` current authority, `docs/AUTONOMOUS_EXECUTION.md`, `docs/API_CONTRACTS.md` and `HANDOFF.md`. All existing work preserved; no commits, pushes, deployments, real messages, secrets or production data changes.
+
+### Verified in this session
+
+- Frontend `apps/web`: `npm run build` passed; `npm run lint` passed (0 findings); `npm run typecheck` passed (0 errors); `npm test` **15/15 passed**. `npm run test:regression` **5/5 passed** (new BFF overflow/cancellation regression test). `npm run format:check` reports pre-existing formatting drift across 50 files (not part of the reported gates; left untouched).
+- BFF overflow/cancellation edge case fixed in `apps/web/src/app/api/backend/[...path]/route.ts:20`: `reader.cancel()` rejection during an intentional overflow is swallowed so the caller still returns HTTP 413 instead of 503. Covered by existing E2E test AND new regression test `apps/web/tests/bff-overflow-regression.check.mjs` (tests cancel() succeeds, cancel() rejects, under-limit body, declared-length overflow, no body).
+- CDP harness `tests/e2/cdp-audit.mjs` fixed: `deferred()` now captures `reject` (was missing); `Fetch.requestPaused` handler wraps `cdp.send()` in try/catch to avoid unhandled "Invalid InterceptionId" rejections.
+- CDP harness `tests/e2/cdp-audit.test.mjs`: **2/2 passed** against Chrome headless (`C:\Program Files\Google\Chrome\Application\chrome.exe`). Harness self-validation only, not application browser QA.
+- API `apps/api`: `dotnet build --no-restore` **passed, 0 warnings, 0 errors**. `tests/PostgresSmoke`, `tests/EmailAdapterSmoke`, `tests/MediaStorageSmoke` all build clean.
+- `tests/EmailAdapterSmoke`: **10/10 passed** via in-process fake HTTP handler, no network.
+- `tests/MediaStorageSmoke`: **17/17 passed** (streaming limits, magic/MIME/extension, hashes, traversal, scanner absent/reject/fault). No DB.
+- `tests/security-runner/safety.test.mjs`: **4/4 passed**.
+- Security runner vs real API in `Testing` env (HTTP `127.0.0.1:5191`, unreachable DB at port 1, migrations off, loopback cookies allowed): **3 passed, 0 failed, 4 not run** — anonymous `/auth/me` denied, anonymous `/admin/comments` denied, missing CSRF rejected.
+- Browser CDP audit on live Next.js app at `http://127.0.0.1:3187` with API at `http://127.0.0.1:5112`: **105 results** (3 locales fa/en/tr × 7 routes × 5 widths 320/390/768/1024/1440), **0 horizontal overflows, 0 blocked external requests**. **87 console errors**, all 503s from BFF API calls (API has no PostgreSQL — environment limitation, not a frontend defect). Keyboard focus verified on all pages.
+- `docs/RELEASE_READINESS_FA.md` rewritten in clear, natural Persian (replaced prior version with non-Persian terminology).
+
+### Home/CMS and sitemap fixes — 2026-11-22
+
+Fixed and completed Home/CMS/sitemap implementation:
+
+**Changed files:**
+- `apps/api/Content/ContentItem.cs` — Added `FeaturedOrder` (int?) to ContentVariant alongside existing `IsFeatured`, `ImageAltText`, hero action fields
+- `apps/api/Infrastructure/AppDbContext.cs` — EF Core config for `FeaturedOrder`
+- `apps/api/Content/ContentEndpoints.cs` — Added `FeaturedOrder` to `ContentWriteRequest`, `Valid()`, `Apply()`, revision snapshot, and all response projections; `PublicList` orders by `IsFeatured` desc, `FeaturedOrder` desc, `PublishedAt` desc (deterministic tie-breaker); `IsSafeUrl()` rejects unsafe schemes (javascript:, data:, etc.) for hero action hrefs; only http:/https:/ or root-relative URLs allowed
+- `apps/api/Persistence/Migrations/20261122045500_AddFeaturedOrderAndHeroFields.cs` — New migration (generated with `dotnet ef migrations add`, no DB connection or apply)
+- `apps/api/Persistence/Migrations/20261122045500_AddFeaturedOrderAndHeroFields.Designer.cs` — Migration designer
+- `apps/api/Persistence/Migrations/AppDbContextModelSnapshot.cs` — Updated model snapshot
+- `apps/web/src/content/api-provider.ts` — `ApiPublicItem` uses flat fields: `imageAltText`, `isFeatured`, `featuredOrder`, `heroPrimaryActionLabel/Href`, `heroSecondaryActionLabel/Href`; `parseItem` validates new shapes
+- `apps/web/src/content/home-provider.ts` — Flat field reads from API; `isSafeUrl()` validation before rendering hero actions; CMS-driven hero labels/destinations; featured items filtered by `IsFeatured` (order comes from API); `ImageAltText` from About page; distinguishes API unavailable from empty
+- `apps/web/src/app/[locale]/page.tsx` — Passes `available` flag to HomeTemplate
+- `apps/web/src/components/home-template.tsx` — `available` prop with honest unavailable state; CMS hero actions and profile image alt
+- `apps/web/src/app/sitemap.xml/route.ts` — Home URL only when home content is published; Page URLs only for supported routes (Article/Project/Resource under their sections); honest 503 when content API unavailable or `PUBLIC_SITE_URL` invalid; `x-robots-tag: noindex` preserved
+- `apps/web/src/components/admin-content-editor.tsx` — Flat-field DTO alignment (reads `imageAltText`, `isFeatured`, `featuredOrder`, `heroPrimaryActionLabel/Href`, etc.); `FeaturedOrder` input (0-999); copy in all 3 locales; `makeTranslation`/`emptyEditor` include `featuredOrder`
+
+**Verification:** `dotnet build` (API) passed 0 warnings/0 errors; `npm run build`, `npm run lint`, `npm run typecheck` (web) all passed. Migration generated without DB connection. No tests run — PostgreSQL unavailable, per owner instruction.
+
+### Remaining / blocked
+
+- PostgreSQL: BLOCKED. Docker Desktop cannot start; no PostgreSQL binaries installed; old data directory access-denied and untouched; EDB page HTTP 403. Migration application, backup/restore and DB-backed security/E2E journeys deferred to final stage using a NEW isolated test database only.
+- MFA two-session/TOTP regression, CMS publish/unpublish, comment moderation, notification outbox/newsletter/contact, resource download authorization, and full E2E security journeys require PostgreSQL and are NOT RUN.
+- WCAG 2.2 AA audit, Lighthouse performance/SEO, and production SEO not yet run.
+- Missing provider credentials (CAPTCHA Turnstile secret, email/SMS provider) are launch blockers.
+- `PUBLIC_SITE_URL` environment variable not configured — sitemap/feed return 503 until set.
+
+No `Done` is claimed for any DB-backed or production-facing capability. Local/test adapters remain Development/Testing-only and production fail-closed.

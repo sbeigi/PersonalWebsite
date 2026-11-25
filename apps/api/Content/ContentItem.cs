@@ -40,6 +40,13 @@ public sealed class ContentVariant
     public string Body { get; set; } = string.Empty;
     public string? SeoTitle { get; set; }
     public string? SeoDescription { get; set; }
+    public string? ImageAltText { get; set; }
+    public bool IsFeatured { get; set; }
+    public string? HeroPrimaryActionLabel { get; set; }
+    public string? HeroPrimaryActionHref { get; set; }
+    public string? HeroSecondaryActionLabel { get; set; }
+    public string? HeroSecondaryActionHref { get; set; }
+    public int? FeaturedOrder { get; set; }
     public DateTimeOffset? PublishedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     /// <summary>Application-managed optimistic concurrency token.</summary>

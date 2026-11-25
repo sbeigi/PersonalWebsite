@@ -11,5 +11,5 @@ export default async function Home({
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const content = await getHomeContent(locale);
-  return <HomeTemplate locale={locale} content={content} />;
+  return <HomeTemplate locale={locale} content={content} available={content.available} />;
 }

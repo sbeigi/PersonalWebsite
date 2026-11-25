@@ -83,6 +83,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
         variant.Property(x => x.Body).IsRequired();
         variant.Property(x => x.SeoTitle).HasMaxLength(240);
         variant.Property(x => x.SeoDescription).HasMaxLength(500);
+        variant.Property(x => x.ImageAltText).HasMaxLength(500);
+        variant.Property(x => x.HeroPrimaryActionLabel).HasMaxLength(240);
+        variant.Property(x => x.HeroPrimaryActionHref).HasMaxLength(500);
+        variant.Property(x => x.HeroSecondaryActionLabel).HasMaxLength(240);
+        variant.Property(x => x.HeroSecondaryActionHref).HasMaxLength(500);
+        variant.Property(x => x.IsFeatured).IsRequired();
+        variant.Property(x => x.FeaturedOrder);
         variant.Property(x => x.Version).IsConcurrencyToken().IsRequired();
         variant.HasIndex(x => new { x.Locale, x.Slug }).IsUnique();
         variant.HasIndex(x => new { x.ContentItemId, x.Locale }).IsUnique();

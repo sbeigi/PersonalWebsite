@@ -1,28 +1,62 @@
-﻿# Handoff — paused at owner request, 2026-11-22
+﻿# Handoff — Kilo Code session, 2026-11-22
 
-The owner stopped this implementation run and requested a Kilo Code handoff. The local release candidate is **not complete**. Respect the latest owner request before resuming. PostgreSQL execution was explicitly postponed until the end. Do not deploy, send real messages, publish unreviewed claims, use production data, modify secrets, push or create commits without separate authorization.
+Branch `main`, HEAD `0f9b191` (`Codex finished - switch to kilo code`); **working tree NOT clean**. No commits, pushes, deployments, real messages, secrets or production data changes have been made. All existing work preserved.
 
 ## Repository and preservation
 
-At handoff the branch is `main` and observed HEAD is `a9030fe` (`Phase1 Of Implementation`). This commit appeared in the shared working tree during the run; its author/origin was not established. Do not reset or overwrite it. `git status --short` reports substantial modified and untracked application, migration, documentation and test files. In particular, generated `tests/PostgresSmoke/bin/**` and `obj/**` files are tracked and modified; do not delete or reset them automatically. Reinspect actual Git state and all applicable AGENTS.md instructions before changes. Prior A3.3 preview ownership was unresolved; preserve it.
+Tracked generated `tests/*/bin` and `obj` artifacts are committed and must not be deleted or reset. Prior A3.3 preview ownership (docs/previews/A3.3/*) is preserved and not overwritten. Read root `AGENTS.md`, `docs/PROJECT_PLAN.md` §15, `docs/DESIGN.md` current authority, `docs/AUTONOMOUS_EXECUTION.md`, `docs/EXECUTION_STATUS.md`, `docs/API_CONTRACTS.md` and this file before resuming. Never treat an old tracker row as proof of completion.
 
-## Implemented, not release-verified
+## Modified and untracked files (2026-11-22)
 
-- `apps/web`: Next.js routes/templates for home, about, articles, projects, resources, contact/newsletter, account and an admin/discussion foundation; server-only content adapter and same-origin BFF. Content is not proof of final CMS integration; do not expose unreviewed text or translations. `API_BASE_URL` is runtime-only; a public Turnstile site key is optional build input. BFF body limits were added. A remaining edge case is `reader.cancel()` rejecting on overflow, potentially returning 503 instead of 413; add a regression and fix.
-- `apps/api`: .NET 10 API, EF/Npgsql content model/migrations, Identity/MFA/session/CSRF, content workflow/preview, comments/CAPTCHA/moderation, media/resources, outbox, newsletter/contact, and analytics code. These are implementation claims, not end-to-end verification. The last agent-reported API build, EF pending-model check, PostgresSmoke and EmailAdapterSmoke builds passed, but agent edits may have occurred after some checks. `ResourceMediaVersions` and `PrivacyAnalytics` migrations are currently untracked; never discard them. DataProtection persistence and encrypted keys in production need runtime verification. Contact-retention cleanup is disabled by default and must remain explicitly opt-in.
-- `compose.yaml` has local web/API/PostgreSQL, loopback ports, private network and persistent named volumes for DB, media and DataProtection keys. Syntax was checked, but Docker Desktop reported it could not start. No container, migration or database-backed tests were run. Secure cookies through local HTTP BFF/Compose and volume ownership must be validated, not assumed.
+Modified (tracked):
+- `apps/web/src/app/api/backend/[...path]/route.ts` — BFF cancellation fix + `readBoundedBody` exported
+- `apps/api/Content/ContentItem.cs` — ContentVariant: IsFeatured, ImageAltText, FeaturedOrder, hero action fields
+- `apps/api/Infrastructure/AppDbContext.cs` — EF Core configs for new ContentVariant fields
+- `apps/api/Content/ContentEndpoints.cs` — ContentWriteRequest, Valid(), Apply(), response projections, IsSafeUrl ordering and validation extended
+- `apps/api/Persistence/Migrations/20261122045500_AddFeaturedOrderAndHeroFields.cs` — New migration (no DB connection/apply)
+- `apps/api/Persistence/Migrations/20261122045500_AddFeaturedOrderAndHeroFields.Designer.cs` — Migration designer
+- `apps/api/Persistence/Migrations/AppDbContextModelSnapshot.cs` — Updated model snapshot
+- `apps/web/src/content/api-provider.ts` — ApiPublicItem flat fields: imageAltText, isFeatured, featuredOrder, heroPrimary/SecondaryActionLabel/Href
+- `apps/web/src/content/home-provider.ts` — Rewritten: CMS-driven hero, featured filtering, URL validation, unavailable/empty distinction
+- `apps/web/src/app/[locale]/page.tsx` — Passes available flag to HomeTemplate
+- `apps/web/src/components/home-template.tsx` — available prop, unavailable state, CMS hero/imageAlt
+- `apps/web/src/app/sitemap.xml/route.ts` — Rewritten: home only when published, supported routes only, require PUBLIC_SITE_URL, honest 503, noindex preserved
+- `apps/web/src/components/admin-content-editor.tsx` — Flat-field DTO alignment, FeaturedOrder input, new CMS fields exposed in admin UI (all 3 locales)
+- `docs/EXECUTION_STATUS.md` — updated with new evidence
+- `docs/HANDOFF.md` — this file
+- `docs/RELEASE_READINESS.md` — updated
+- `apps/web/package.json` — added `test:regression` script
+- `tests/e2/cdp-audit.mjs` — fixed `deferred()` reject + `Fetch.requestPaused` error handling
+- Build artifacts in `tests/*/bin` and `tests/*/obj`
 
-## Evidence and known gaps
+Untracked:
+- `docs/RELEASE_READINESS_FA.md` — Persian release-readiness report
+- `apps/web/tests/bff-overflow-regression.check.mjs` — BFF overflow regression test
 
-Frontend agent reported latest `npm run build`, `npm run lint`, `npm run typecheck`, `npm test` passing, with 15/15 tests including BFF chunked 413 and multipart; some Dockerfile/runtime configuration edits followed the last build, so rerun all checks on actual final tree. QA's real no-DB Testing API smoke passed 3 checks (anonymous reader/admin denial and missing CSRF); four DB-dependent journeys were not run. Local storage primitive reported 17 assertions passed. EmailAdapterSmoke reported 10 grouped assertions passed with a fake handler and no network. None prove integrated operation.
+## Verified in this session (actual evidence)
 
-A high-severity MFA secret exposure was fixed at code level and independently rereviewed, but the two-session/TOTP regression has not run against a database. C3 publication/unpublication, private preview, CAPTCHA replay, comment moderation, notification consent/outbox, upload permissions, account recovery, role boundaries and resource linkage all require real isolated DB integration/security tests. Live provider delivery has not been tested and must remain disabled absent authorization. No full E2E, cross-browser/WCAG, performance, production SEO, backup/restore or final acceptance run has passed.
+- Frontend `apps/web`: `npm run build`, `npm run lint`, `npm run typecheck` all pass; `npm test` **15/15 passed**; `npm run test:regression` **5/5 passed**; BFF overflow/cancellation edge case fixed so reader overflow → 413 not 503 (`apps/web/src/app/api/backend/[...path]/route.ts:20`).
+- CDP harness `tests/e2/cdp-audit.test.mjs`: **2/2 passed** on Chrome headless (harness self-validation only). `cdp-audit.mjs` fixed: `deferred()` now captures `reject`; `Fetch.requestPaused` wraps sends in try/catch.
+- API `apps/api` + `tests/PostgresSmoke`, `tests/EmailAdapterSmoke`, `tests/MediaStorageSmoke`: `dotnet build --no-restore` pass, 0 warnings/0 errors.
+- EF migration `AddFeaturedOrderAndHeroFields` generated via `dotnet ef migrations add` without DB connection or apply.
+- `EmailAdapterSmoke` **10/10**, `MediaStorageSmoke` **17/17**, `safety.test.mjs` **4/4**, security runner vs real Testing API **3 passed / 4 not run (DB-dependent)**.
+- Browser CDP audit on live app: **105 results** (3 locales × 7 routes × 5 widths), **0 horizontal overflows, 0 blocked external requests**; **87 console errors** all 503s from BFF API calls (API has no PostgreSQL — environment limitation).
+- Missing provider credentials (Turnstile secret, email/SMS) are launch blockers; local/test adapters are Development/Testing-only and production fail-closed.
+- `PUBLIC_SITE_URL` not configured — sitemap/feed return 503 until set.
 
-QA added `tests/e2` CDP harness. An earlier version's own local fixture self-test passed 2/2, but later outbound-block/cookie changes and `tests/e2/api-fixture.mjs` were not tested before interruption. No actual frontend E2 audit or screenshots were produced this run. Coordinate stable frontend build and rerun the harness before using its output.
+## Blockers (documented, not resolved)
+
+- PostgreSQL: BLOCKED. Docker Desktop cannot start ("Docker Desktop is unable to start"); no PostgreSQL binaries (`initdb`/`pg_ctl`/`psql`/`pg_dump` absent); old data directory access-denied and deliberately untouched; EDB binary page HTTP 403 from this host. Per owner instruction, migration application, backup/restore and DB-backed security/E2E tests are deferred to the final stage using only a NEW isolated test database; never existing/production data.
+- DB-backed journeys NOT RUN: MFA two-session/TOTP regression, CMS publish/unpublish, comment CAPTCHA/replay/moderation, notification outbox/newsletter/contact, resource download authorization, full E2E security.
 
 ## Resume sequence
 
-1. Read root `AGENTS.md`, `docs/PROJECT_PLAN.md` §15, `docs/DESIGN.md` current authority, `docs/AUTONOMOUS_EXECUTION.md`, `docs/EXECUTION_STATUS.md`, `docs/API_CONTRACTS.md` and this handoff; examine real Git status, claims and source. Never treat an old tracker row as proof.
-2. Finish and verify incomplete B4–B7/C2–C7/D1–D4 work; reconcile frontend/backend DTOs and session/CSRF/cookie flow, real admin features, translations, accessibility and SEO. Verify build/lint/typecheck/tests after final edits. Fix BFF cancellation edge case and retest CDP harness. Keep locally mocked providers restricted to Development/Testing and production fail-closed.
-3. Per latest explicit owner instruction, perform PostgreSQL setup/migration/backup-restore and DB-backed security/E2E tests **at the end**, using only a new isolated test database. Docker Desktop could not start; the old PostgreSQL data directory was access denied and untouched. EDB page access returned HTTP 403 from the host. If these are still blockers, document evidence and continue safe independent work.
-4. Update status after actual verified tasks and prepare `docs/RELEASE_READINESS.md` plus Persian local run/review packet. Public launch, real messaging and production operations remain separately authorized actions.
+1. Re-verify `apps/web` (`npm run build`, `lint`, `typecheck`, `test`, `test:regression`) and `apps/api` (`dotnet build --no-restore`) against the final tree after any further edits.
+2. Finish and verify incomplete B4–B7 / C2–C7 / D1–D4 work; reconcile frontend/backend DTOs and session/CSRF/cookie flow; keep mocked providers restricted to Development/Testing, production fail-closed.
+3. Obtain a runnable isolated PostgreSQL (Docker Desktop fixed, or new install), then run: `tests/PostgresSmoke` migration smoke, the full `tests/security-runner/run.mjs` DB-backed journeys, and CMS/identity/newsletter/contact/resource integration tests against a NEW empty `personalbranding_test` database. Never point at existing/production data.
+4. Run full browser/RTL-LTR/responsive QA (CDP harness against the built frontend at 320/390/768/1024/1440), WCAG/Lighthouse/SEO diagnostics, backup/restore documentation, then `docs/RELEASE_READINESS.md` and the Persian release-readiness report.
+5. End with an owner review packet; public launch, real messaging and production operations remain separately authorized.
+
+## Boundaries (unchanged)
+
+No public deployment, push, automatic commit, production migration/data change, real email/SMS, paid service, secrets modification, or unreviewed professional-content publication without separate owner authorization.
