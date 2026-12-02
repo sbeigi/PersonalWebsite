@@ -31,8 +31,14 @@ public static class DiscussionEndpoints
         ctx.Response.Headers.CacheControl = "no-store";
         var p = Math.Clamp(page ?? 1, 1, 10000); var size = 25;
         var query = db.Comments.AsNoTracking().Where(x => x.ContentItemId == id && x.Locale == locale && x.Status == "Approved");
-        var rows = await query.OrderBy(x => x.CreatedAt).Skip((p - 1) * size).Take(size).Join(db.Users.AsNoTracking(), c => c.AuthorId, u => u.Id, (c,u) => new { c.Id, c.ParentId, c.Body, c.CreatedAt, author = u.DisplayName }).ToListAsync(ct);
-        return Results.Ok(new { page = p, pageSize = size, items = rows });
+        var rootIds = await query.Where(x => x.ParentId == null).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
+            .Skip((p - 1) * size).Take(size + 1).Select(x => x.Id).ToListAsync(ct);
+        var hasMore = rootIds.Count > size;
+        if (hasMore) rootIds.RemoveAt(size);
+        var rows = await query.Where(x => rootIds.Contains(x.Id) || (x.ParentId != null && rootIds.Contains(x.ParentId.Value)))
+            .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
+            .Join(db.Users.AsNoTracking(), c => c.AuthorId, u => u.Id, (c,u) => new { c.Id, c.ParentId, c.Body, c.CreatedAt, author = u.DisplayName }).ToListAsync(ct);
+        return Results.Ok(new { page = p, pageSize = size, hasMore, items = rows });
     }
     private static async Task<IResult> Submit(Guid id, string locale, CommentRequest req, ClaimsPrincipal p, AppDbContext db, UserManager<ReaderUser> users, ICaptchaVerifier captcha, DiscussionAbuseLimiter abuse, HttpContext ctx, CancellationToken ct)
     {

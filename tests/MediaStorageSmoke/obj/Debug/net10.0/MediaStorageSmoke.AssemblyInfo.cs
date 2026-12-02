@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("MediaStorageSmoke")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+0f9b191230322afb8322de11bbd247beea605d01")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+c5faabdd24f1074a2e6c232ed81ebaa6272f38af")]
 [assembly: System.Reflection.AssemblyProductAttribute("MediaStorageSmoke")]
 [assembly: System.Reflection.AssemblyTitleAttribute("MediaStorageSmoke")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

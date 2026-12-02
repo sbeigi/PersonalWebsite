@@ -6,6 +6,7 @@ import type { Locale } from "@/i18n/locales";
 
 type Profile = Readonly<{ id: string; userName: string; displayName: string; emailVerified: boolean }>;
 type Preferences = Readonly<{ replyNotificationsEnabled: boolean }>;
+type Session = Readonly<{ id: string; createdAt: string; expiresAt: string; current: boolean }>;
 
 const copy = {
   fa: { title: "حساب من", loading: "در حال بارگذاری…", signIn: "برای مشاهدهٔ حساب وارد شوید.", display: "نام نمایشی", username: "نام کاربری", verified: "ایمیل تأیید شده", unverified: "ایمیل تأیید نشده", save: "ذخیرهٔ تغییرات", replies: "دریافت اعلان برای پاسخ‌ها", savePreferences: "ذخیرهٔ ترجیحات اعلان", logout: "خروج", saved: "تغییرات ذخیره شد.", unavailable: "اطلاعات حساب موقتاً در دسترس نیست.", failure: "درخواست کامل نشد.", notifications: "اعلان‌های حساب", newsletterNote: "ترجیحات خبرنامه جداگانه مدیریت می‌شود.", mfa: "تأیید دو مرحله‌ای", currentPassword: "رمز عبور فعلی", setupMfa: "راه‌اندازی برنامهٔ تأیید", authenticator: "کلید راه‌اندازی برنامه", mfaCode: "کد برنامهٔ تأیید", confirmMfa: "تأیید و فعال‌سازی", recoveryCodes: "کدهای بازیابی یک‌بارنمایش", relogin: "نشست‌ها باطل شدند؛ برای ادامه دوباره وارد شوید.",
@@ -19,7 +20,7 @@ const copy = {
 export function ReaderProfile({ locale }: Readonly<{ locale: Locale }>) {
   const text = copy[locale];
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [preferences, setPreferences] = useState<Preferences>({ replyNotificationsEnabled: true });
+  const [preferences, setPreferences] = useState<Preferences | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -27,6 +28,12 @@ export function ReaderProfile({ locale }: Readonly<{ locale: Locale }>) {
   const [mfaCode, setMfaCode] = useState("");
   const [mfaKey, setMfaKey] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<readonly string[]>([]);
+  const [sessions, setSessions] = useState<readonly Session[] | null>(null);
+  const sessionText = {
+    fa: { title: "نشست‌های فعال", show: "نمایش نشست‌ها", current: "نشست فعلی", revoke: "لغو نشست", created: "زمان ورود", expires: "انقضا", empty: "نشست فعالی یافت نشد." },
+    en: { title: "Active sessions", show: "Show sessions", current: "Current session", revoke: "Revoke session", created: "Signed in", expires: "Expires", empty: "No active sessions found." },
+    tr: { title: "Etkin oturumlar", show: "Oturumları göster", current: "Geçerli oturum", revoke: "Oturumu sonlandır", created: "Giriş zamanı", expires: "Bitiş zamanı", empty: "Etkin oturum bulunamadı." },
+  }[locale];
 
   useEffect(() => {
     let active = true;
@@ -73,6 +80,7 @@ export function ReaderProfile({ locale }: Readonly<{ locale: Locale }>) {
 
   async function savePreferences(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!preferences) return;
     setError(""); setStatus("");
     try {
       const token = await csrfToken();
@@ -89,6 +97,32 @@ export function ReaderProfile({ locale }: Readonly<{ locale: Locale }>) {
       const response = await fetch("/api/backend/auth/logout", { method: "POST", headers: { "x-csrf-token": token }, cache: "no-store" });
       if (!response.ok) throw new Error("sign_out_failed");
       setProfile(null);
+    } catch { setError(text.failure); }
+  }
+
+  async function loadSessions() {
+    setError("");
+    try {
+      const response = await fetch("/api/backend/auth/sessions", { cache: "no-store" });
+      if (!response.ok) throw new Error("sessions_unavailable");
+      const items = await response.json() as Session[];
+      if (!Array.isArray(items)) throw new Error("sessions_invalid");
+      setSessions(items);
+    } catch { setError(text.unavailable); }
+  }
+
+  async function revokeSession(session: Session) {
+    setError("");
+    try {
+      const token = await csrfToken();
+      const response = await fetch(`/api/backend/auth/sessions/${encodeURIComponent(session.id)}`, { method: "DELETE", headers: { "x-csrf-token": token }, cache: "no-store" });
+      if (!response.ok) throw new Error("session_revoke_failed");
+      if (session.current) {
+        setProfile(null);
+        setSessions(null);
+      } else {
+        setSessions((items) => items?.filter((item) => item.id !== session.id) ?? null);
+      }
     } catch { setError(text.failure); }
   }
 
@@ -111,6 +145,9 @@ export function ReaderProfile({ locale }: Readonly<{ locale: Locale }>) {
       if (!response.ok) throw new Error("mfa_enable_failed");
       const result = await response.json() as { recoveryCodes: string[]; reloginRequired: boolean };
       setRecoveryCodes(result.recoveryCodes);
+      setMfaKey("");
+      setMfaPassword("");
+      setMfaCode("");
       if (result.reloginRequired) setStatus(text.relogin);
     } catch { setError(text.failure); }
   }
@@ -129,10 +166,21 @@ export function ReaderProfile({ locale }: Readonly<{ locale: Locale }>) {
           </form>
           <form className="account-form account-preferences" onSubmit={savePreferences}>
             <h2>{text.notifications}</h2>
-            <label className="account-checkbox"><input type="checkbox" checked={preferences.replyNotificationsEnabled} onChange={(event) => setPreferences({ replyNotificationsEnabled: event.target.checked })} />{text.replies}</label>
+            {preferences ? <label className="account-checkbox"><input type="checkbox" checked={preferences.replyNotificationsEnabled} onChange={(event) => setPreferences({ replyNotificationsEnabled: event.target.checked })} />{text.replies}</label> : <p role="status">{text.unavailable}</p>}
             <p className="account-note">{text.newsletterNote}</p>
-            <button className="account-submit" type="submit">{text.savePreferences}</button>
+            <button className="account-submit" type="submit" disabled={!preferences}>{text.savePreferences}</button>
           </form>
+          <section className="account-form account-preferences" aria-labelledby="sessions-title">
+            <h2 id="sessions-title">{sessionText.title}</h2>
+            <button className="account-secondary" type="button" onClick={() => void loadSessions()}>{sessionText.show}</button>
+            {sessions?.length === 0 && <p role="status">{sessionText.empty}</p>}
+            {sessions?.map((session) => <div key={session.id}>
+              <p>{sessionText.created}: <time dateTime={session.createdAt}>{new Date(session.createdAt).toLocaleString(locale)}</time></p>
+              <p>{sessionText.expires}: <time dateTime={session.expiresAt}>{new Date(session.expiresAt).toLocaleString(locale)}</time></p>
+              {session.current && <p>{sessionText.current}</p>}
+              <button className="account-secondary" type="button" onClick={() => void revokeSession(session)}>{sessionText.revoke}</button>
+            </div>)}
+          </section>
           <section className="account-form account-preferences" aria-labelledby="mfa-title">
             <h2 id="mfa-title">{text.mfa}</h2>
             <form className="account-form" onSubmit={setupMfa}>

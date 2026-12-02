@@ -1,5 +1,13 @@
 ﻿# Handoff — Kilo Code session, 2026-11-22
 
+## Current continuation — 2026-11-29
+
+Latest stage 2 checkpoint: content body is kept as untrusted text so generic type syntax survives, with safe frontend rendering for headings, lists, quotes, tables and basic C# highlighting. A fresh WSL PostgreSQL 19 database passed eight migrations and the security runner 6/6 with a body-preservation assertion. Web build/lint/typecheck and 22 HTTP tests passed. See the newest stage 2 section of `EXECUTION_STATUS.md` for remaining implementation and the browser launch policy rejection. Stage 2 remains in progress.
+
+Docker Engine inside WSL Ubuntu is available through `wsl.exe -d Ubuntu -u root -- docker`. An isolated PostgreSQL 19 container was started and stopped. All 8 migrations passed, the corrected security runner passed 6/6, and threaded pagination passed against the real API. See the latest WSL section in `EXECUTION_STATUS.md`. The content translation creation bug was fixed. B4–B7 remain incomplete for the reasons recorded there.
+
+The current branch is `main` at `c5faabd`, with uncommitted application and documentation changes. See the top of `EXECUTION_STATUS.md` and `git status --short` for B4–B7 work and preservation state. Continue the remaining structured article/SEO and account flows listed there. Verify public comment pagination, resource downloads, moderation and Identity against a fresh isolated PostgreSQL database at the documented test stage. Run a populated local browser audit when the tool permits starting the web server with a local API fixture. Docker daemon was unavailable and the tool rejected the explicit local API_BASE_URL launch with `blocked by policy`. The snapshot below is historical.
+
 Branch `main`, HEAD `0f9b191` (`Codex finished - switch to kilo code`); **working tree NOT clean**. No commits, pushes, deployments, real messages, secrets or production data changes have been made. All existing work preserved.
 
 ## Repository and preservation

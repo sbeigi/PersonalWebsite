@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import Script from "next/script";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Locale } from "@/i18n/locales";
 
@@ -24,6 +25,7 @@ const copy = {
 
 export function DiscussionPanel({ locale, contentId }: Readonly<{ locale: Locale; contentId: string }>) {
   const text = copy[locale];
+  const pathname = usePathname();
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   const widgetRef = useRef<HTMLDivElement>(null);
   const widgetId = useRef<string | null>(null);
@@ -31,9 +33,12 @@ export function DiscussionPanel({ locale, contentId }: Readonly<{ locale: Locale
   const [captchaToken, setCaptchaToken] = useState("");
   const [comments, setComments] = useState<readonly Comment[]>([]);
   const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [available, setAvailable] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [parentId, setParentId] = useState<string | null>(null);
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
@@ -46,8 +51,9 @@ export function DiscussionPanel({ locale, contentId }: Readonly<{ locale: Locale
     try {
       const response = await fetch(`/api/backend/public/content/${contentId}/${locale}/comments?page=${page}`, { cache: "no-store" });
       if (!response.ok) throw new Error("comments_unavailable");
-      const result = await response.json() as { items: Comment[] };
+      const result = await response.json() as { items: Comment[]; hasMore?: boolean };
       setComments(result.items.filter((item) => typeof item.body === "string" && typeof item.author === "string"));
+      setHasMore(result.hasMore ?? result.items.filter((item) => item.parentId === null).length >= 25);
       setAvailable(true);
     } catch { setAvailable(false); }
     finally { setLoading(false); }
@@ -59,11 +65,16 @@ export function DiscussionPanel({ locale, contentId }: Readonly<{ locale: Locale
   }, [loadComments]);
 
   useEffect(() => {
-    fetch("/api/backend/auth/me", { cache: "no-store" }).then((response) => setAuthenticated(response.ok)).catch(() => setAuthenticated(false));
+    fetch("/api/backend/auth/me", { cache: "no-store" }).then(async (response) => {
+      if (!response.ok) return;
+      const profile = await response.json() as { emailVerified?: boolean };
+      setEmailVerified(profile.emailVerified === true);
+      setAuthenticated(true);
+    }).catch(() => setAuthenticated(false));
   }, []);
 
   useEffect(() => {
-    if (!siteKey || !turnstileReady || !authenticated || !widgetRef.current || !window.turnstile || widgetId.current) return;
+    if (!siteKey || !turnstileReady || !authenticated || !emailVerified || !widgetRef.current || !window.turnstile || widgetId.current) return;
     widgetId.current = window.turnstile.render(widgetRef.current, {
       sitekey: siteKey,
       callback: setCaptchaToken,
@@ -74,11 +85,13 @@ export function DiscussionPanel({ locale, contentId }: Readonly<{ locale: Locale
       if (widgetId.current && window.turnstile) window.turnstile.remove(widgetId.current);
       widgetId.current = null;
     };
-  }, [authenticated, siteKey, turnstileReady]);
+  }, [authenticated, emailVerified, siteKey, turnstileReady]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setStatus("");
+    if (submitting) return;
     if (!captchaToken) { setError(text.captcha); return; }
+    setSubmitting(true);
     try {
       const csrfResponse = await fetch("/api/backend/auth/csrf", { cache: "no-store" });
       if (!csrfResponse.ok) throw new Error("csrf_unavailable");
@@ -93,7 +106,11 @@ export function DiscussionPanel({ locale, contentId }: Readonly<{ locale: Locale
       setBody(""); setParentId(null); setCaptchaToken(""); setStatus(text.pending);
       if (widgetId.current && window.turnstile) window.turnstile.reset(widgetId.current);
       await loadComments();
-    } catch { setError(text.error); }
+    } catch {
+      setError(text.error);
+      setCaptchaToken("");
+      if (widgetId.current && window.turnstile) window.turnstile.reset(widgetId.current);
+    } finally { setSubmitting(false); }
   }
 
   const roots = comments.filter((comment) => comment.parentId === null);
@@ -107,25 +124,25 @@ export function DiscussionPanel({ locale, contentId }: Readonly<{ locale: Locale
         {roots.map((comment) => <article className="discussion-comment" key={comment.id}>
           <header><strong>{comment.author}</strong><time dateTime={comment.createdAt}>{new Date(comment.createdAt).toLocaleDateString(locale)}</time></header>
           <p>{comment.body}</p>
-          {authenticated && <button className="discussion-reply" type="button" onClick={() => setParentId(comment.id)}>{text.reply}</button>}
+          {authenticated && emailVerified && <button className="discussion-reply" type="button" onClick={() => setParentId(comment.id)}>{text.reply}</button>}
           {(repliesByParent.get(comment.id) ?? []).map((reply) => <article className="discussion-comment discussion-reply-item" key={reply.id}>
             <header><strong>{reply.author}</strong><time dateTime={reply.createdAt}>{new Date(reply.createdAt).toLocaleDateString(locale)}</time></header><p>{reply.body}</p>
           </article>)}
         </article>)}
       </div>}
-      {available && comments.length > 0 && <nav className="discussion-pagination" aria-label={text.title}>
+      {available && (page > 1 || hasMore) && <nav className="discussion-pagination" aria-label={text.title}>
         <button type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}>{text.previous}</button>
         <span>{text.page} {page}</span>
-        <button type="button" disabled={comments.length < 25 || loading} onClick={() => setPage((value) => value + 1)}>{text.next}</button>
+        <button type="button" disabled={!hasMore || loading} onClick={() => setPage((value) => value + 1)}>{text.next}</button>
       </nav>}
-      {authenticated ? siteKey ? <form className="discussion-composer" onSubmit={submit}>
+      {authenticated ? !emailVerified ? <p className="discussion-state" role="status">{{ fa: "برای ارسال دیدگاه، ایمیل حساب خود را تأیید کنید.", en: "Verify your email before posting.", tr: "Yorum göndermeden önce e-postanızı doğrulayın." }[locale]}</p> : siteKey ? <form className="discussion-composer" onSubmit={submit}>
         {parentId && <p className="discussion-replying">{text.replyTo}: {comments.find((comment) => comment.id === parentId)?.author} <button type="button" onClick={() => setParentId(null)}>{text.cancel}</button></p>}
         <label>{text.write}<textarea value={body} onChange={(event) => setBody(event.target.value)} maxLength={4000} minLength={1} required rows={5} /></label>
         <p className="discussion-captcha-label">{text.captcha}</p>
         <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" onLoad={() => setTurnstileReady(true)} onError={() => setError(text.captchaUnavailable)} />
         <div ref={widgetRef} className="turnstile-widget" />
-        <button className="account-submit" type="submit" disabled={!captchaToken || !body.trim()}>{text.submit}</button>
-      </form> : <p className="discussion-state" role="status">{text.captchaUnavailable}</p> : <p className="discussion-state">{text.login} <Link href={`/${locale}/account/login`}>{text.loginLink}</Link></p>}
+        <button className="account-submit" type="submit" disabled={submitting || !captchaToken || !body.trim()}>{text.submit}</button>
+      </form> : <p className="discussion-state" role="status">{text.captchaUnavailable}</p> : <p className="discussion-state">{text.login} <Link href={`/${locale}/account/login?returnTo=${encodeURIComponent(pathname)}`}>{text.loginLink}</Link></p>}
       {status && <p className="discussion-state" role="status">{status}</p>}
       {error && <p className="account-error" role="alert">{error}</p>}
     </section>

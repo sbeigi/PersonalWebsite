@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Locale } from "@/i18n/locales";
 
 type Media = Readonly<{ id: string; title: string; altText: string | null; originalFilename: string; contentType: string; size: number; license: string; visibility: "Draft" | "Public"; version: string }>;
+type ResourceVariant = Readonly<{ variantId: string; title: string; locale: Locale }>;
 const copy = {
   fa: { title: "رسانه", loading: "در حال بارگذاری…", empty: "رسانه‌ای پیدا نشد.", unavailable: "عملیات رسانه انجام نشد.", upload: "بارگذاری فایل", file: "فایل", titleField: "عنوان", alt: "متن جایگزین", license: "مجوز", visibility: "نمایانی", draft: "پیش‌نویس", public: "عمومی", submit: "بارگذاری و ثبت", download: "دریافت امن", save: "ذخیرهٔ اطلاعات", archive: "بایگانی", size: "اندازه",
   },
@@ -19,6 +20,13 @@ export function AdminMediaManager({ locale }: Readonly<{ locale: Locale }>) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
+  const [resources, setResources] = useState<readonly ResourceVariant[]>([]);
+  const [resourceError, setResourceError] = useState(false);
+  const resourceText = {
+    fa: { label: "پیوند به نسخهٔ زبانی منبع (اختیاری)", none: "رسانهٔ مستقل", unavailable: "فهرست منابع در دسترس نیست." },
+    en: { label: "Link to a resource translation (optional)", none: "Standalone media", unavailable: "Resource list unavailable." },
+    tr: { label: "Kaynak çevirisine bağla (isteğe bağlı)", none: "Bağımsız medya", unavailable: "Kaynak listesi kullanılamıyor." },
+  }[locale];
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
@@ -35,6 +43,19 @@ export function AdminMediaManager({ locale }: Readonly<{ locale: Locale }>) {
     const timer = window.setTimeout(() => { void load(); }, 0);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/backend/content?kind=Resource", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("resources_unavailable");
+        const result = await response.json() as ResourceVariant[];
+        if (!Array.isArray(result)) throw new Error("invalid_resources");
+        setResources(result);
+      })
+      .catch(() => { if (!controller.signal.aborted) setResourceError(true); });
+    return () => controller.abort();
+  }, []);
 
   async function csrf() {
     const response = await fetch("/api/backend/auth/csrf", { cache: "no-store" });
@@ -86,6 +107,8 @@ export function AdminMediaManager({ locale }: Readonly<{ locale: Locale }>) {
         <label>{text.titleField}<input name="title" maxLength={240} required /></label>
         <label>{text.alt}<input name="altText" maxLength={500} /></label>
         <label>{text.license}<input name="license" maxLength={200} required /></label>
+        <label>{resourceText.label}<select name="resourceVariantId" disabled={resourceError}><option value="">{resourceText.none}</option>{resources.map((resource) => <option value={resource.variantId} key={resource.variantId}>{resource.title} · {resource.locale}</option>)}</select></label>
+        {resourceError && <p role="status">{resourceText.unavailable}</p>}
         <label>{text.visibility}<select name="visibility"><option value="Draft">{text.draft}</option><option value="Public">{text.public}</option></select></label>
         <button className="account-submit" type="submit">{text.submit}</button>
       </form>

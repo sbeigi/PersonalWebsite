@@ -80,3 +80,4 @@ S:\Projects\PersonalWebsite\tests\PostgresSmoke\obj\Debug\net10.0\refint\Postgre
 S:\Projects\PersonalWebsite\tests\PostgresSmoke\obj\Debug\net10.0\PostgresSmoke.pdb
 S:\Projects\PersonalWebsite\tests\PostgresSmoke\obj\Debug\net10.0\PostgresSmoke.genruntimeconfig.cache
 S:\Projects\PersonalWebsite\tests\PostgresSmoke\obj\Debug\net10.0\ref\PostgresSmoke.dll
+S:\Projects\PersonalWebsite\tests\PostgresSmoke\obj\Debug\net10.0\PostgresSmoke.sourcelink.json

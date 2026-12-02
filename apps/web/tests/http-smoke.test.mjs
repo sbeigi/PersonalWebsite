@@ -11,6 +11,10 @@ let baseUrl;
 let apiServer;
 let apiUrl;
 let mediaUploadCalls = 0;
+let sitemapApiUnavailable = false;
+let homeFixturePublished = false;
+const resourceVariantId = "00000000-0000-4000-8000-000000000020";
+const resourceMediaId = "00000000-0000-4000-8000-000000000021";
 
 const smokeArticle = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -19,15 +23,29 @@ const smokeArticle = {
   slug: "qa-smoke",
   title: "QA-only article",
   summary: "Test adapter content.",
-  body: "A plain text paragraph.\n\n<script>alert(1)</script>",
-  seo: { title: "QA-only article", description: "Test adapter content." },
+  body: "A plain text paragraph.\n\n<script>alert(1)</script>\n\n## Fixture heading\n\n- first item\n- second item\n\n> Fixture quotation\n\n| Name | Value |\n| --- | --- |\n| Alpha | Beta |\n\n```csharp\npublic List<Foo> items;\n```",
+  seo: { title: "Fixture SEO title", description: "Fixture SEO description." },
   publishedAt: "2026-01-01T00:00:00Z",
   version: "00000000-0000-4000-8000-000000000002",
 };
+const editorialFixtures = [
+  { ...smokeArticle, status: "Published" },
+  { ...smokeArticle, slug: "draft", status: "Draft" },
+  { ...smokeArticle, slug: "unpublished-translation", locale: "en", status: "Review" },
+  { ...smokeArticle, slug: "unsupported", kind: "Other", status: "Published" },
+];
 
 before(async () => {
   apiServer = createHttpServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://localhost");
+    if (sitemapApiUnavailable && url.pathname.startsWith("/api/v1/public/")) {
+      response.writeHead(503).end();
+      return;
+    }
+    if (url.pathname === `/api/v1/public/resources/${resourceVariantId}/downloads/${resourceMediaId}`) {
+      response.writeHead(206, { "content-type": "application/pdf", "content-range": "bytes 0-3/10", "accept-ranges": "bytes", "x-content-type-options": "nosniff" }).end("test");
+      return;
+    }
     if (url.pathname === "/api/v1/admin/media" && request.method === "POST") {
       mediaUploadCalls += 1;
       let bodyBytes = 0;
@@ -47,12 +65,16 @@ before(async () => {
       response.writeHead(302, { location: "https://attacker.example.test/collect", "set-cookie": "session=should-not-forward" }).end();
       return;
     }
+    if (url.pathname === "/api/v1/auth/sessions/00000000-0000-4000-8000-000000000012" && request.method === "DELETE") {
+      response.writeHead(204).end();
+      return;
+    }
     if (url.pathname === "/api/v1/auth/notifications/preferences" && request.method === "GET") {
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ replyNotificationsEnabled: true }));
       return;
     }
     if (url.pathname === "/api/v1/content" && request.method === "GET") {
-      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ items: [] }));
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify([]));
       return;
     }
     if (url.pathname === "/api/v1/admin/media" && request.method === "GET") {
@@ -61,6 +83,12 @@ before(async () => {
     }
     if (url.pathname === "/api/v1/admin/comments" && request.method === "GET") {
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ page: 1, items: [] }));
+      return;
+    }
+    if (url.pathname === "/api/v1/admin/comments/moderate-bulk" && request.method === "POST") {
+      let body = "";
+      request.on("data", (chunk) => { body += chunk; });
+      request.on("end", () => response.writeHead(200, { "content-type": "application/json" }).end(body));
       return;
     }
     if (/^\/api\/v1\/public\/content\/[0-9a-f-]+\/(fa|en|tr)\/comments$/.test(url.pathname) && request.method === "GET") {
@@ -79,12 +107,28 @@ before(async () => {
       response.writeHead(503, { "content-type": "application/problem+json" }).end("{}");
       return;
     }
-    if (url.pathname.endsWith("/qa-smoke")) {
+    if (homeFixturePublished && url.pathname === "/api/v1/public/Page/fa/home") {
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        ...smokeArticle, kind: "Page", slug: "home", title: "Published home fixture",
+        heroPrimaryActionLabel: "Read fixture", heroPrimaryActionHref: "/fa/articles",
+      }));
+      return;
+    }
+    if (homeFixturePublished && url.pathname === "/api/v1/public/Page/fa/about") {
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        ...smokeArticle, kind: "Page", slug: "about", title: "Profile fixture", imageAltText: "Portrait fixture alt",
+      }));
+      return;
+    }
+    if (url.pathname === "/api/v1/public/Article/fa/qa-smoke" || url.pathname === "/api/v1/public/Article/fa/wrong-slug") {
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(smokeArticle));
       return;
     }
     if (/^\/api\/v1\/public\/(Page|Article|Project|Resource)\/(fa|en|tr)$/.test(url.pathname)) {
-      const items = url.pathname === "/api/v1/public/Article/fa" ? [smokeArticle] : [];
+      const [, , , , kind, locale] = url.pathname.split("/");
+      const items = editorialFixtures.filter((item) =>
+        item.kind === kind && item.locale === locale && item.status === "Published",
+      );
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ items }));
       return;
     }
@@ -191,12 +235,27 @@ test("article detail hides missing and unpublished slugs with a localized noinde
   assert.match(html, /<meta[^>]+name="robots"[^>]+noindex/);
 });
 
+test("a mismatched API slug never renders at another content URL", async () => {
+  const response = await fetch(`${baseUrl}/fa/articles/wrong-slug`, { headers: { "user-agent": "Googlebot" } });
+  assert.equal(response.status, 404);
+  assert.doesNotMatch(await response.text(), /QA-only article/);
+});
+
 test("public content adapter maps the exact-locale API article body", async () => {
   const response = await fetch(`${baseUrl}/fa/articles/qa-smoke`);
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /QA-only article/);
+  assert.match(html, /Fixture SEO title/);
+  assert.match(html, /Fixture SEO description/);
   assert.match(html, /A plain text paragraph\./);
+  assert.match(html, /id="section-1"/);
+  assert.match(html, /List&lt;Foo&gt; items;/);
+  assert.match(html, /code-token-keyword/);
+  assert.match(html, /<li>first item<\/li>/);
+  assert.match(html, /<blockquote>/);
+  assert.match(html, /<table>/);
+  assert.match(html, /<td>Alpha<\/td>/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(html, /application\/ld\+json/);
   assert.match(html, /noindex/);
@@ -245,11 +304,73 @@ test("RSS, sitemap, and robots publish safe noindex-aware metadata", async () =>
   assert.match(sitemap.headers.get("x-robots-tag") ?? "", /noindex/);
   const sitemapXml = await sitemap.text();
   assert.match(sitemapXml, /<urlset/);
-  assert.doesNotMatch(sitemapXml, /qa-smoke/);
+  assert.match(sitemapXml, /https:\/\/personalwebsite\.example\.test\/fa\/articles\/qa-smoke/);
+  assert.doesNotMatch(sitemapXml, /\/(?:en|tr)\/articles\/qa-smoke/);
+  assert.doesNotMatch(sitemapXml, /draft|unpublished-translation|unsupported/);
+  assert.equal((await fetch(`${baseUrl}/fa/articles/qa-smoke`)).status, 200);
 
   const robots = await fetch(`${baseUrl}/robots.txt`);
   assert.equal(robots.status, 200);
   assert.match(await robots.text(), /Sitemap: https:\/\/personalwebsite\.example\.test\/sitemap\.xml/);
+});
+
+test("sitemap returns an uncached 503 when the content API is unavailable", async () => {
+  sitemapApiUnavailable = true;
+  try {
+    const response = await fetch(`${baseUrl}/sitemap.xml`);
+    assert.equal(response.status, 503);
+    assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+    assert.match(response.headers.get("x-robots-tag") ?? "", /noindex/);
+  } finally {
+    sitemapApiUnavailable = false;
+  }
+});
+
+test("home reflects published fixture and removal without rebuilding", async () => {
+  homeFixturePublished = true;
+  try {
+    const html = await (await fetch(`${baseUrl}/fa`)).text();
+    assert.match(html, /Published home fixture/);
+    assert.match(html, /Read fixture/);
+    assert.match(html, /Portrait fixture alt/);
+  } finally {
+    homeFixturePublished = false;
+  }
+  const html = await (await fetch(`${baseUrl}/fa`)).text();
+  assert.doesNotMatch(html, /Published home fixture|Read fixture|Portrait fixture alt/);
+});
+
+test("sitemap returns 503 when PUBLIC_SITE_URL is missing or invalid", async () => {
+  for (const origin of ["", "not-a-url"]) {
+    const portServer = createServer();
+    await new Promise((resolve) => portServer.listen(0, "127.0.0.1", resolve));
+    const { port } = portServer.address();
+    await new Promise((resolve) => portServer.close(resolve));
+    const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(port)], {
+      env: { ...process.env, PUBLIC_SITE_URL: origin },
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    try {
+      const deadline = Date.now() + 20_000;
+      let response;
+      while (Date.now() < deadline) {
+        if (server.exitCode !== null) throw new Error(`next start exited with code ${server.exitCode}`);
+        try {
+          response = await fetch(`http://127.0.0.1:${port}/sitemap.xml`);
+          break;
+        } catch {
+          await delay(250);
+        }
+      }
+      assert.ok(response, "Next.js server did not start");
+      assert.equal(response.status, 503);
+      assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+      assert.match(response.headers.get("x-robots-tag") ?? "", /noindex/);
+    } finally {
+      server.kill();
+    }
+  }
 });
 
 test("same-origin auth BFF forwards CSRF cookie and request token", async () => {
@@ -289,6 +410,31 @@ test("same-origin auth BFF forwards CSRF cookie and request token", async () => 
   assert.equal(externalRedirect.status, 502);
   assert.equal(externalRedirect.headers.get("location"), null);
   assert.equal(externalRedirect.headers.get("set-cookie"), null);
+});
+
+test("BFF forwards bulk moderation while restricting methods", async () => {
+  const payload = { commentIds: ["00000000-0000-4000-8000-000000000011"], status: "Approved", reason: null };
+  const response = await fetch(`${baseUrl}/api/backend/admin/comments/moderate-bulk`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), payload);
+  assert.equal((await fetch(`${baseUrl}/api/backend/admin/comments/moderate-bulk`)).status, 404);
+});
+
+test("BFF permits session revocation without exposing unrelated routes", async () => {
+  const path = "/api/backend/auth/sessions/00000000-0000-4000-8000-000000000012";
+  assert.equal((await fetch(`${baseUrl}${path}`, { method: "DELETE" })).status, 204);
+  assert.equal((await fetch(`${baseUrl}${path}`, { method: "POST" })).status, 404);
+});
+
+test("resource download forwards range and security headers", async () => {
+  const response = await fetch(`${baseUrl}/api/backend/public/resources/${resourceVariantId}/downloads/${resourceMediaId}`, { headers: { range: "bytes=0-3" } });
+  assert.equal(response.status, 206);
+  assert.equal(response.headers.get("content-range"), "bytes 0-3/10");
+  assert.equal(response.headers.get("accept-ranges"), "bytes");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(await response.text(), "test");
 });
 
 test("BFF caps chunked upload bodies before upstream and permits bounded multipart", async () => {

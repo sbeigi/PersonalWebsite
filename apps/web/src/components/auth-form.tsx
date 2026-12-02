@@ -23,7 +23,7 @@ const copy = {
   },
 } as const;
 
-export function AuthForm({ locale, mode, credentials = {} }: Readonly<{ locale: Locale; mode: Mode; credentials?: Credentials }>) {
+export function AuthForm({ locale, mode, credentials = {}, returnTo }: Readonly<{ locale: Locale; mode: Mode; credentials?: Credentials; returnTo?: string }>) {
   const text = copy[locale];
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -84,7 +84,7 @@ export function AuthForm({ locale, mode, credentials = {} }: Readonly<{ locale: 
       if (response.status === 202 && mode === "login" && result.requiresTwoFactor) {
         setTwoFactor(true);
       } else if (response.ok && mode === "login") {
-        router.replace(`/${locale}/account/profile`);
+        router.replace(returnTo ?? `/${locale}/account/profile`);
       } else if (response.ok && mode === "register" || response.ok && mode === "forgot") {
         setMessage(result.delivery === "not-configured" ? text.accepted : text.acceptedGeneric);
       } else if (response.ok && mode === "verify") {

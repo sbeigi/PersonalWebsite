@@ -9,8 +9,10 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   return isLocale(locale) ? accountMetadata(locale, "login") : {};
 }
 
-export default async function LoginPage({ params }: { params: Promise<{ locale: string }> }) {
+export default async function LoginPage({ params, searchParams }: { params: Promise<{ locale: string }>; searchParams: Promise<{ returnTo?: string | string[] }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  return <AuthForm locale={locale} mode="login" />;
+  const { returnTo } = await searchParams;
+  const destination = typeof returnTo === "string" && returnTo.startsWith(`/${locale}/`) && !returnTo.includes("\\") && !/[\u0000-\u001f]/.test(returnTo) ? returnTo : undefined;
+  return <AuthForm locale={locale} mode="login" returnTo={destination} />;
 }

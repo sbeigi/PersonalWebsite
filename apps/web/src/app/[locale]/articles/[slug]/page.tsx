@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: Readonly<{ params: ArticlePar
   const languages = Object.fromEntries(
     variants.filter(([, variant]) => variant).map(([locale, variant]) => [locale, `/${locale}/articles/${variant!.slug}`]),
   );
-  return localizedMetadata(value, `/articles/${slug}`, `${article.title} | Siavash Mohammadi`, article.summary, languages);
+  return localizedMetadata(value, `/articles/${slug}`, `${article.seoTitle ?? article.title} | Siavash Mohammadi`, article.seoDescription ?? article.summary, languages);
 }
 
 export default async function ArticlePage({ params }: Readonly<{ params: ArticleParams }>) {

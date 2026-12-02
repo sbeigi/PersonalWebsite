@@ -1,7 +1,22 @@
-import { isLocale } from "@/i18n/locales";
+import { isLocale, locales } from "@/i18n/locales";
 import { notFound } from "next/navigation";
 import { HomeTemplate } from "@/components/home-template";
 import { getHomeContent } from "@/content/home-provider";
+import { getPublicItem } from "@/content/api-provider";
+import { localizedMetadata } from "@/seo/metadata";
+import { connection } from "next/server";
+import type { Metadata } from "next";
+
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const { locale } = await params;
+  if (!isLocale(locale)) return {};
+  await connection();
+  const home = await getPublicItem("Page", locale, "home");
+  if (!home) return { robots: { index: false, follow: false } };
+  const variants = await Promise.all(locales.map(async (language) => [language, await getPublicItem("Page", language, "home")] as const));
+  const languages = Object.fromEntries(variants.filter(([, item]) => item?.id === home.id).map(([language]) => [language, `/${language}`]));
+  return localizedMetadata(locale, "", home.seo?.title ?? home.title, home.seo?.description ?? home.summary ?? undefined, languages);
+}
 
 export default async function Home({
   params,

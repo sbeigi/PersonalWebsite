@@ -3,6 +3,7 @@ import { getPublicItem, listPublicItems } from "@/content/api-provider";
 
 export type PublicEntry = Readonly<{
   id: string;
+  variantId?: string;
   locale: Locale;
   slug: string;
   title: string;
@@ -43,7 +44,7 @@ export const publicContentProvider: PublicContentProvider = {
     const apiKind = kind === "projects" ? "Project" : "Resource";
     const item = await getPublicItem(apiKind, locale, slug);
     if (!item) return null;
-    return { id: item.id, kind, locale: item.locale, slug: item.slug, title: item.title, summary: item.summary ?? "", body: item.body ?? "", seoTitle: item.seo?.title, seoDescription: item.seo?.description, updatedAt: item.publishedAt ?? undefined };
+    return { id: item.id, variantId: item.variantId, kind, locale: item.locale, slug: item.slug, title: item.title, summary: item.summary ?? "", body: item.body ?? "", seoTitle: item.seo?.title, seoDescription: item.seo?.description, updatedAt: item.publishedAt ?? undefined };
   },
 };
 

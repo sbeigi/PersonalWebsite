@@ -1,73 +1,152 @@
-# Execution Status
+# وضعیت اجرای وب‌سایت شخصی
 
-This file is the shared coordination and execution record for the project. The approved product scope, delivery order, gates, and execution contract remain in [PROJECT_PLAN.md](PROJECT_PLAN.md). If this file conflicts with the plan, follow the plan and record the discrepancy here; do not silently change the plan.
+## ادامهٔ مرحلهٔ ۲ — ۲۰۲۶-۱۱-۲۹
 
-## Current snapshot
+**In progress، B4/B5/C3/C5.** در `apps/api/Content/ContentEndpoints.cs` بدنه به‌عنوان متن غیرقابل‌اعتماد و بدون حذف الگوهای `<...>` ذخیره می‌شود تا کدهای جنریک حفظ شوند. مصرف‌کنندگان باید همچنان آن را escape کنند. در `apps/web/src/content/articles-provider.ts` پشتیبانی از فهرست شماره‌دار و ساده، نقل‌قول، جدول، عنوان و برجسته‌سازی ابتدایی C# اضافه شد. ویرایشگر محتوا راهنمای کوتاه قالب را نمایش می‌دهد. `api-provider.ts` پاسخ جزئیات با slug متفاوت را نمی‌پذیرد. قرارداد متن خام در `API_CONTRACTS.md` به‌روز شد.
 
-- **Current phase (as observed in uploaded snapshot):** A — Design First; A3.3 recorded In progress. Owner has now authorized autonomous local implementation after reconciliation.
-- **Next action:** Check live repository state and A3.3 claim; finish/verify A3.3 if still active, then continue sequential autonomous tasks via `AUTONOMOUS_EXECUTION.md` to a local release candidate. A3.2 direction is approved by the owner.
-- **Current gate:** Approved Quiet Luxury visual direction allows main local implementation. Final owner review and separate approval are required before public deployment, publication of unverified claims, real messaging, paid integrations or irreversible production changes.
-- **Observed repository baseline:** At creation of this file, no application implementation or `docs/DESIGN.md` was present. Statuses below are initial tracking values, not claims about work outside this repository.
-- **Active task (uploaded snapshot):** A3.3 In progress, assigned to Codex; its real completion and file claims must be verified before any edits. A3.1 provisionally accepted; A3.2 approved.
-- **Documentation reconciliation:** 2026-11-21. This records owner decisions, **not** a claim that repository tasks or tests have progressed.
+آزمون `tests/security-runner/run.mjs` برای حفظ بدنهٔ حاوی `List<string>` و متن `<script>` در پیش‌نمایش گسترش یافت. روی PostgreSQL 19 تازه و ایزوله در Docker WSL، `dotnet run --project tests/PostgresSmoke/PostgresSmoke.csproj` همهٔ ۸ migration را گذراند و runner امنیتی در حالت Testing **۶/۶** موفق شد. تأیید ایمیل خوانندهٔ fixture با تغییر مستقیم فقط همان DB انجام شد. آزمون مرورگر واقعی به API وصل نشد. API و کانتینر آزمایشی متوقف شدند.
 
-## Status and coordination rules
+`npm.cmd run build`، `npm.cmd run lint` و `npm.cmd run typecheck` در وب و `dotnet build --no-restore` در API موفق شدند. `npm.cmd test` **۲۲/۲۲** و `npm.cmd run test:regression` **۵/۵** قبول شدند. fixture وب، رندر escape‌شدهٔ script، کد جنریک، فهرست، نقل‌قول، جدول و پاسخ slug نادرست را پوشش می‌دهد. `git diff --check` موفق بود.
 
-Use `Not started`, `In progress`, `Blocked`, `In review`, or `Done`. Mark `Done` only after the task's deliverables and applicable checks are complete; record evidence and any omitted checks. `In review` means work is ready for a required review, not that approval has been granted. Record owner approval explicitly where required. A blocked task stays blocked until its blocker is resolved.
+**باقی‌مانده** — مدل و ویرایشگر کامل دسته/برچسب، نویسنده، مراجع و روابط محتوا، نمودار امن Mermaid، جزئیات ساخت‌یافتهٔ مطالعهٔ موردی، مدیریت ساخت‌یافتهٔ همهٔ بخش‌های Home/About و کنترل جامع SEO/انتشار در وب باقی‌اند. روشن‌بودن و اعتبار عملکرد مرورگر و شواهد مسیر وب ← API ← DB نیز لازم است. دستور راه‌اندازی Next.js با `API_BASE_URL` محلی دوباره توسط بررسی خودکار ابزار با `blocked by policy` رد شد؛ تأیید مرورگر با API واقعی در این نوبت اجرا نشد. وضعیت مرحله Done نیست.
 
-Before starting, read the relevant plan sections, this file, and [AGENTS.md](AGENTS.md); inspect the working tree and active claims. The owner has now authorized continuous local build work under `PROJECT_PLAN.md` section 15 and `AUTONOMOUS_EXECUTION.md`: the coordinator may initiate the remaining sequential IDs and delegate non-overlapping scopes without a separate owner message for each. This authorization does not apply to public deployment or irreversible/external actions. Record the task and scope in Active work before editing. If concurrent agents are explicitly authorized, assign non-overlapping tasks and file ownership within that instruction, agree on shared interfaces before changes, and avoid concurrent edits to shared files. A task or file claim is coordination information, not a lock: verify it against the actual working tree and communicate conflicts before proceeding. Do not overwrite another agent's changes. The coordinating agent maintains this shared document; others report updates to it rather than editing the same rows concurrently. In a single-agent session the working agent maintains it.
+## Docker در WSL و آزمون یکپارچه — ۲۰۲۶-۱۱-۲۹
 
-On handoff or completion, update the task status and the log with the actual files, checks and results, blockers, and next action. Preserve existing entries and owner changes. Reconcile stale claims with the owner or the responsible agent when their state cannot be established; do not assume they are abandoned.
+Docker Engine نسخهٔ 29.7.2 در توزیع Ubuntu داخل WSL با `wsl.exe -d Ubuntu -u root -- docker` در دسترس بود. کاربر معمولی به socket دسترسی نداشت. برای آزمون از image محلی `postgres:latest` با PostgreSQL 19 و کانتینر موقتی `personalwebsite-pg-test` روی `127.0.0.1:55432` استفاده شد. پایگاه جدید `personalbranding_test` و داده‌های fixture آزمایشی بودند. تأیید ایمیل fixture خواننده با تغییر مستقیم همان پایگاه آزمایشی انجام شد و آزمون ارسال یا تأیید واقعی ایمیل محسوب نمی‌شود.
 
-## Active work
+`dotnet run --project tests/PostgresSmoke/PostgresSmoke.csproj` با اتصال محدود به همان پایگاه خالی موفق شد و هر ۸ migration اعمال شدند. `node tests/security-runner/run.mjs` در Testing پس از ایجاد حساب‌ها و محتوای موقت **۶ موفق، صفر ناموفق، صفر اجرا‌نشده** گزارش کرد. پوشش runner شامل رد دسترسی ناشناس و خواننده، CSRF، ورود نامعتبر، CAPTCHA نامعتبر و تکراری، محرمانگی دیدگاه Pending، فعال‌سازی MFA و ابطال نشست، ورود TOTP، تعدیل، پیش‌نمایش خصوصی، ساخت ترجمه، گردش Draft/Review/Published/Unpublish و رضایت اولیهٔ خبرنامه است. این نتیجه تحویل ایمیل، آزمون مرورگر وب و همهٔ ویژگی‌های B4–B7 را تأیید نمی‌کند.
 
-| Task | Agent / owner | Scope and claimed files | Started | State / handoff |
-|---|---|---|---|---|
-| A3.3 | Codex (single agent) | docs/previews/A3.3/*, A3.3 requirements and design/status notes | 2026-11-21 | In progress; A3.2 explicitly approved |
+دو اشکال در اجرای اولیه آشکار و رفع شد. runner توکن CSRF را پس از تغییر هویت مجدد دریافت می‌کند و بین سناریوها پنجرهٔ محدودیت نرخ را رعایت می‌کند. در `apps/api/Content/ContentEndpoints.cs`، ترجمهٔ تازه با `db.ContentVariants.Add` به‌عنوان موجودیت جدید ثبت می‌شود. پیش از اصلاح، درخواست ساخت ترجمه ۵۰۰ و `DbUpdateConcurrencyException` می‌داد. سپس API با `dotnet build --no-restore` بدون اخطار و خطا ساخته و سناریو روی پایگاه تازه تکرار شد. تست مستقل با درج ۲۶ ریشه و یک پاسخ تأییدشده در همان DB آزمایشی، ۲۵ ریشه و پاسخ مرتبط در صفحهٔ اول، یک ریشه در صفحهٔ دوم و مقدار درست `hasMore` را از API واقعی تأیید کرد. `node --test tests/security-runner/safety.test.mjs` ۴/۴ و `node --check tests/security-runner/run.mjs` موفق شدند.
 
-## Delivery tracker
+**کارهای باز B4–B7** همچنان شامل محتوای مقالهٔ غنی و ساخت‌یافته، تکمیل جریان‌های حساب، SEO و آزمون مرورگر با داده و مسیرهای واقعی است. اجرای Next.js با متغیر `API_BASE_URL` محلی دوباره توسط بررسی خودکار ابزار با `blocked by policy` رد شد. این شناسه‌ها هنوز Done نیستند.
 
-Statuses describe tracked execution, not approval to start. Details and exact requirements are in section 12 of the plan.
+## پیشرفت B4 تا B7 — ۲۰۲۶-۱۱-۲۹
 
-| ID | Deliverable / completion checkpoint | Status | Dependencies / gate |
-|---|---|---|---|
-| A1 | Design system, sitemap, page specifications and owner questions in `docs/DESIGN.md`; no application code | Done | Owner request; relevant resume inputs and design skill |
-| A2 | Quiet Luxury homepage visual direction | Done | Explicit owner approval in A3.1 request; minor polish non-blocking; historical QA limits retained |
-| A3 | Articles, case study, resources, admin and discussion/identity UX | In progress | A3.1 provisionally accepted; A3.2 approved; A3.3 in progress in uploaded snapshot |
-| A3.1 | Articles listing/detail and Case Study detail previews | Done | Provisionally accepted; typography/content width follow-up deferred to frontend QA |
-| A3.2 | Resource library and CMS admin UX previews | Done | Owner approved design direction in A3.3 request |
-| A3.3 | Reader identity, discussions and notifications UX | In progress | Owner review required; no Phase B/C |
-| B1 | Next.js, TypeScript, Tailwind, formatting and basic tests; build runs | Done | Reconcile A3.3 and live repo; autonomous local implementation approved |
-| B2 | Global layout, theme and three-locale RTL/LTR foundation; routing tested | Done | B1 |
-| B3 | Approved homepage with reviewable placeholders where needed | Done | B2 and approved design |
-| B4 | About/Career, Projects, Articles, Resources and Contact, as separate tasks | In progress | B2 and approved designs; homepage/About/Contact connected to CMS via home-provider; sitemap corrected (home only when published, supported routes only, honest 503); CMS fields (IsFeatured, FeaturedOrder, ImageAltText, hero actions) added to API and admin UI with URL validation; real publication/invalidation and DB verification still require C5 and PostgreSQL |
-| B5 | Localized metadata, schema, RSS, sitemap and hreflang infrastructure | In progress | Relevant routes and locale foundation; sitemap rewritten with CMS-driven URLs (home only when published, Article/Project/Resource sections, honest 503 when API unavailable or PUBLIC_SITE_URL missing, noindex preserved); RSS and metadata already implemented; DB verification deferred |
-| B6 | Reader authentication/profile and notification preferences UI | In progress | B2; agreed account API contract |
-| B7 | Discussion UX and admin CMS/moderation shell | In progress | B2, A3.2/A3.3; typed mock adapters |
-| C1 | ASP.NET Core API, PostgreSQL, EF Core migrations, Compose and health checks | In progress | Design gate; assigned task |
-| C2 | Owner authentication, MFA, authorization and audit logging | In progress | C1 |
-| C3 | Localized profile, portfolio and content CRUD and editorial workflow | In progress | C1; protected admin foundations as applicable |
-| C4 | Secure media/resource upload, versioning and download endpoints | In progress | C1; authorization as applicable |
-| C5 | Connect public site and admin to API with caching, SSR and revalidation | Not started | Relevant frontend and backend functionality |
-| C6 | Discussion API, CAPTCHA, moderation and abuse tests | In progress | C2/C3, security and identity contracts |
-| C7 | Transactional notifications, preferences and delivery adapters | In progress | C2/C6, email adapter/outbox |
-| D1 | Newsletter consent, double opt-in, unsubscribe and admin view | In progress | Relevant backend and admin foundations |
-| D2 | Protected contact form and admin inbox | In progress | Relevant frontend, backend and admin foundations |
-| D3 | LinkedIn profile links and sharing; official publishing only when authorized and available | Not started | Relevant public pages; publishing permission is not an MVP blocker |
-| D4 | Privacy-aware analytics and basic SEO dashboard | Not started | Relevant integration and admin foundations |
-| E1 | End-to-end tests and security review | Not started | Implemented MVP flows |
-| E2 | Accessibility, performance and multilingual SEO audit and fixes | Not started | Representative implemented public pages |
-| E3 | Deployment documentation, environment templates, backup/restore and operations runbook | Not started | Deployment architecture and implemented services |
-| E4 | Final acceptance against scope and documented exclusions | Not started | Release checks and required owner decisions |
+**هر چهار شناسه In progress هستند.** در B4 فهرست مقالات، پروژه‌ها و منابع جست‌وجوی سه‌زبانه دارد. نمایش عنوان و قطعه‌کد محصورشده در مقاله، فهرست مطالب و دکمهٔ کپی اضافه شد. جزئیات منبع می‌تواند نسخه‌های فایل منتشرشده را با اندازه و مجوز نمایش دهد. انتخاب ترجمهٔ منبع هنگام بارگذاری رسانه و انتخاب محتوای برجسته برای همهٔ انواع محتوا اضافه شد. پیاده‌سازی Markdown کامل، برجسته‌سازی نحوی، جدول، Mermaid و داده‌های ساخت‌یافتهٔ مطالعهٔ موردی هنوز باز است.
 
-Dependencies are coordination cues; the ordered backlog and approval gates in `PROJECT_PLAN.md` remain authoritative. Update them only to reflect actual decisions, not to expand scope.
+در B5، Home و About عنوان و توضیح SEO را از CMS و hreflang را بر اساس شناسهٔ محتوای مشترک و ترجمه‌های منتشرشده دریافت می‌کنند. مسیرهای عمومی همچنان noindex هستند. آزمون کامل SEO چندزبانه، سیاست index انتشار و بررسی داده‌های واقعی باقی است.
 
-## Decisions, blockers and owner reviews
+در B6، فهرست و لغو نشست‌ها، جلوگیری از ذخیرهٔ ترجیحات دریافت‌نشده و پاک‌کردن کلید MFA از رابط پس از فعال‌سازی اضافه شد. بازگشت امن از صفحهٔ ورود به مسیر محلی گفت‌وگو اضافه شد. تغییر رمز، ارسال مجدد تأیید، حذف حساب و آزمون واقعی Identity هنوز نیازمند کار هستند.
 
-| Date | Task | Type | Detail / next action | State |
-|---|---|---|---|---|
-| 2026-11-20 | A1 | Owner inputs | Design direction awaits visual review in A2; resume dates/experience count, public claims, assets and locale conventions need review. See `DESIGN.md` section 10. | Open; not a blocker for labeled preview |
-| 2026-11-22 | C1/E1-E3 | Blocker | PostgreSQL execution is unavailable in this environment: Docker Desktop reports "Docker Desktop is unable to start" (daemon will not run), PostgreSQL 16 binaries are uninstalled (`initdb`/`pg_ctl`/`psql`/`pg_dump` absent), and the old data directory is access-denied and deliberately left untouched. EDB binary page access from this host returned HTTP 403 (country restriction). No binary, database, production data or credentials were changed. Per owner instruction, migration application, backup/restore and DB-backed integration tests are deferred to the final stage using only a NEW isolated test database; never existing/production data. | Blocked; documented, independent work continues |
+در B7، فرم دیدگاه فقط به حساب تأییدشده نمایش داده می‌شود، پس از خطا CAPTCHA تازه می‌گیرد و ارسال تکراری حین درخواست بسته می‌شود. صفحه‌بندی API اکنون با ریشه و پاسخ‌های تأییدشده و `hasMore` انجام می‌شود. صف ادمین صفحه‌بندی و تعدیل گروهی تا ۲۵ مورد دارد. ویرایشگر دربارهٔ تغییرات ذخیره‌نشده هشدار می‌دهد. در `apps/web/src/app/api/backend/[...path]/route.ts` مسیر گروهی و دریافت منبع اضافه و سرآیندهای range/nosniff عبور داده شدند. فایل‌های جدید `article-code.tsx`، `searchable-entries.tsx` و `resource-downloads.tsx` هستند. سایر مسیرهای تغییرکرده در `git status --short` مشخص‌اند. قرارداد در `API_CONTRACTS.md` به‌روز شد.
+
+**آزمون‌ها** — در `apps/web`، `npm.cmd run build`، `npm.cmd run lint` و `npm.cmd run typecheck` موفق؛ `npm.cmd test` ۲۱/۲۱ و `npm.cmd run test:regression` ۵/۵ موفق. `dotnet build --no-restore` در `apps/api` صفر خطا و اخطار داشت. `node --test tests/security-runner/safety.test.mjs` ۴/۴ برای خود runner موفق شد. آزمون HTTP از fixture استفاده کرد. مرور Chrome headless روی ۵ مسیر حساب/مدیریت و عرض‌های ۳۲۰/۳۹۰/۱۴۴۰، ۱۵ مشاهده بدون سرریز، ولی ۶۸ خطای ۵۰۳ مربوط به سرور بدون API نشان داد؛ این بررسی تعاملات جدید یا سایت با داده را تأیید نمی‌کند. گزارش موقت `%TEMP%/personalwebsite-e2-results-SvSlDv/report.json` است.
+
+**موانع و موارد باز** — `docker info --format '{{.ServerVersion}}'` به daemon متصل نشد. PostgreSQL، مسیرهای واقعی وب/API، صفحه‌بندی SQL، امنیت، حساب و CAPTCHA و منابع در DB آزمایشی اجرا نشده‌اند. بررسی خودکار ابزار، فرمان اجرای Next.js با `API_BASE_URL` محلی را با پیام `blocked by policy` رد کرد؛ مرورگر با سرویس محتوای fixture اجرا نشد. کنترل UI و API در مرورگر و آزمون E1/E2 لازم است. شناسه‌ها تا تکمیل کارهای باز و شواهد قابل قبول Done نمی‌شوند.
+
+## نهایی‌سازی طراحی A3 — ۲۰۲۶-۱۱-۲۹
+
+**Done برای خروجی طراحی فاز A3.** A3.1 شامل پیش‌نمایش فهرست و جزئیات مقاله و مطالعهٔ موردی، A3.2 شامل منابع و مدیریت محتوا و A3.3 شامل حساب، گفت‌وگو، اعلان و تعدیل است. خروجی‌ها و شواهد موجود بازبینی شدند. پذیرش A3.1 قبلاً مشروط بوده و جهت A3.2 قبلاً به تأیید مالک رسیده است. درخواست کنونی به‌عنوان درخواست تکمیل کار طراحی ثبت شد.
+
+- مرورگر Chrome headless نسخهٔ 158.0.8127.38، در شاخهٔ `main` با HEAD `c5faabd` و بدون تغییر ثبت‌نشده در مسیرهای پیش‌نمایش A3، شش نشانی A3.1/A3.2 را در عرض‌های ۳۲۰، ۳۹۰، ۷۶۸ و ۱۴۴۰ بررسی کرد. فرمان `node tests/e2/cdp-audit.mjs`، ۲۴ مشاهده با صفر سرریز افقی، صفر خطای کنسول و بدون درخواست ناموفق یا خارجی مسدودشده ثبت کرد. تصویر مقاله در ۳۹۰px و داشبورد در ۱۴۴۰px به‌صورت بصری بازبینی شد. گزارش در `%TEMP%/personalwebsite-e2-results-5adH3c/report.json` است.
+- `node --check` برای `A3.1/preview.js` و `A3.2/public.js`، `admin.js` و `data.js` موفق بود. `npm.cmd exec -- tsc --strict --noEmit --skipLibCheck ../../docs/previews/A3.2/contracts.ts ../../docs/previews/A3.3/contracts.ts` از `apps/web` موفق بود. شواهد جداگانهٔ A3.3 در بخش بعد ثبت شده‌اند.
+- این اجرای تازه تعاملات، ترجمه‌های واقعی، صفحه‌خوان، Safari یا WCAG کامل را بررسی نکرد. بررسی تعاملات پیش‌نمایش در READMEها به‌عنوان شواهد تاریخی ثبت شده است. اصلاحات خوانایی و تایپوگرافی در محصول واقعی در B/E2 باز می‌مانند. داده‌های نمونه، ادعاهای حرفه‌ای و محتوای پروژه نیازمند بازبینی پیش از انتشار عمومی هستند.
+- این نتیجه وضعیت طراحی را می‌بندد. پیاده‌سازی CMS و آزمون‌های وب/API/پایگاه‌داده در شناسه‌های B–E و به‌ویژه گام ۲ همچنان باز هستند.
+
+## نهایی‌سازی طراحی A3.3 — ۲۰۲۶-۱۱-۲۹
+
+**Done برای خروجی طراحی و قرارداد پیش‌نمایش.** پیش‌نمایش و شواهد ثبت‌شده در `docs/previews/A3.3` و قرارداد `contracts.ts` بازبینی شدند. شاخه `main` در `c5faabd` بود و در فایل‌های A3.3 تغییر ثبت‌نشده‌ای دیده نشد. این وضعیت تکمیل طراحی است و ادعای تأیید صریح مالک یا تکمیل عملکرد واقعی حساب، CAPTCHA، تعدیل و اعلان‌ها نیست.
+
+- **REQ-A3.3-1، حساب** — PASS برای وجود نماهای ورود، ثبت‌نام، تأیید، بازیابی، پروفایل و نشست در پیش‌نمایش، مطابق `DESIGN.md` و `PROJECT_PLAN.md` §۱۵. ثبت‌نام، ورود، اعلان‌ها و نشست‌ها در Chrome headless در عرض‌های ۳۲۰، ۳۹۰، ۷۶۸ و ۱۴۴۰ مشاهده شدند. رفتار تعاملی فراتر از نمونهٔ ثبت‌شده در README در این نوبت دوباره آزمون نشد.
+- **REQ-A3.3-2، گفت‌وگو و تعدیل** — PASS برای حضور نماهای مقاله و پروژه، حالت عمومی و صف نمونه در همان عرض‌ها. آزمون‌های تعاملی تأیید/رد، پاسخ و pagination در README به‌عنوان شواهد تاریخی ثبت شده‌اند. تأیید سمت سرور، CAPTCHA واقعی و نقش‌ها به B6/B7/C2/C6 و آزمون PostgreSQL در گام ۷ تعلق دارند.
+- **REQ-A3.3-3، اعلان و رضایت** — PASS برای نمایش نمونهٔ ترجیحات و تفکیک پیام‌های ضروری و اشتراک‌های اختیاری. تحویل و رضایت پایدار به C7/D1 و آزمون گام ۷ تعلق دارند.
+- **REQ-A3.3-4، ریسپانسیو و فنی** — فرمان `node tests/e2/cdp-audit.mjs` روی ۹ نشانی A3.3 و چهار عرض، ۳۶ مشاهده، صفر سرریز افقی، صفر خطای کنسول و بدون درخواست شکست‌خورده یا خارجی مسدودشده ثبت کرد. Chrome 158.0.8127.38؛ گزارش این اجرا در مسیر موقت `%TEMP%/personalwebsite-e2-results-Glre17/report.json` است. `node --check` برای `data.js`، `reader.js` و `moderation.js` و `npm.cmd exec -- tsc --strict --noEmit --skipLibCheck ../../docs/previews/A3.3/contracts.ts` از `apps/web` موفق شدند. تصویر ثبت‌نام موبایل در ۳۹۰px بازبینی شد. این بررسی ممیزی کامل WCAG یا تأیید بصری همهٔ صفحات نیست.
+- **محدودیت مستندات** — README پیش‌نمایش به `docs/A3.3_REQUIREMENTS.md` اشاره می‌کند که در working tree موجود نیست. متن تاریخی در Git مسیر `docs/docs/A3.3_REQUIREMENTS.md` وجود دارد و بخش‌های جاری `DESIGN.md` و §۱۵ طرح مرجع تصمیم‌های فعلی‌اند. حذف‌های قبلی کاربر بازگردانده نشدند.
+
+درخواست نهایی‌سازی به معنای تأیید محتوای حرفه‌ای یا انتشار عمومی تلقی نشده است. بررسی نهایی مالک و آزمون‌های برنامهٔ واقعی در E4 و شناسه‌های پیاده‌سازی باز می‌مانند.
+
+## گام ۲ — B4 / B5 / C3 / C5، ۲۰۲۶-۱۱-۲۹
+
+**In progress.** در `apps/api/Content/ContentEndpoints.cs` پاسخ جزئیات عمومی فیلدهای تخت مورد انتظار وب را در کنار ساختار قبلی بازمی‌گرداند. شناسهٔ نسخه در پاسخ فهرست و جزئیات ادمین `variantId` شد تا با شناسهٔ محتوای مشترک تداخل نام JSON نداشته باشد. اعتبارسنجی CTA برای HTTP/HTTPS و مسیر داخلی و رد مسیرهای با دو اسلش یا بک‌اسلش اصلاح شد. ویرایشگر `apps/web/src/components/admin-content-editor.tsx` آرایهٔ خروجی فهرست را می‌خواند و برای تعارض نسخه پیام اختصاصی دارد. `home-provider.ts` همان محدودیت مسیر را در نمایش CTA اعمال می‌کند. `articles-provider.ts` و مسیر جزئیات مقاله عنوان و توضیح SEO را از CMS می‌خوانند. قرارداد موجود در `API_CONTRACTS.md` به‌روز شد.
+
+در `apps/web/tests/http-smoke.test.mjs` آزمون HTTP با API ساختگی تغییر وضعیت صفحهٔ خانه بدون rebuild، فیلدهای CTA/alt و عنوان و توضیح SEO مقاله را بررسی می‌کند. `npm.cmd run build`، `npm.cmd run lint` و `npm.cmd run typecheck` موفق شدند. `npm.cmd test` ۱۸/۱۸ و `npm.cmd run test:regression` ۵/۵ موفق بود. `dotnet build --no-restore` در API بدون خطا و اخطار موفق بود. آزمون‌ها از fixture استفاده کردند و قرارداد API واقعی و تغییر وضعیت در PostgreSQL آزمایش نشدند.
+
+کار باقی‌ماندهٔ این گام شامل مدل و ویرایشگر محتوای ساخت‌یافتهٔ مقاله، بلوک کد/جدول/نمودار و محتوای مرتبط، داده‌های پروژه و منابع، هشدار تغییرات ذخیره‌نشده و پوشش کامل SEO چندزبانه است. مسیرهای جزئیات API و ادمین، سیاست CTA و چرخهٔ publish/unpublish/preview/concurrency باید با پایگاه ایزوله در گام ۷ بررسی شوند. مرور ظاهری تغییرات در مرورگر اجرا نشده است. گام ۲ تا انجام این کارها و بررسی‌های لازم Done نیست.
+
+## گام ۱ — B5 / E1 / E2، ۲۰۲۶-۱۱-۲۹
+
+گام ۱ تکمیل شد. `apps/web/tests/http-smoke.test.mjs` اکنون درج مقالهٔ منتشرشده در زبان درست و مسیر قابل دسترسی را بررسی می‌کند. fixture فهرست عمومی، پیش‌نویس، ترجمهٔ منتشرنشده و نوع پشتیبانی‌نشده را کنار می‌گذارد. خطای API و نبود یا نامعتبر بودن `PUBLIC_SITE_URL` با ۵۰۳، no-store و noindex بررسی شدند. این آزمون‌ها از API ساختگی استفاده می‌کنند و فیلتر انتشار API واقعی به آزمون PostgreSQL در گام ۷ نیاز دارد.
+
+در `apps/web` فرمان‌های `npm.cmd run build`، `npm.cmd run typecheck` و `npm.cmd run lint` موفق بودند. `npm.cmd test` با ۱۷ از ۱۷ و `npm.cmd run test:regression` با ۵ از ۵ قبول شد. در `apps/api`، `dotnet build --no-restore` بدون خطا و اخطار موفق شد.
+
+در ریشه، `node --check tests/e2/cdp-audit.mjs` و `node --test tests/e2/cdp-audit.test.mjs` موفق شدند، ۲ از ۲ تست fixture در دو اجرای پیاپی قبول شد. Chrome نصب‌شده نسخهٔ 158.0.8127.38 بود. خروج زودهنگام پیشین بازتولید نشد و علت آن با شواهد موجود مشخص نیست. harness از پروفایل موقت مستقل استفاده می‌کند و خروجی خطای Chrome را ثبت نمی‌کند. آزمون fixture مدرک ممیزی خود سایت نیست.
+
+گام بعدی برنامه، گام ۲ و شناسه‌های B4/B5/C3/C5 است. تأیید انتشار واقعی، امنیت و مهاجرت‌های PostgreSQL و بررسی کامل SEO در گام‌های بعدی باز هستند. سطرها و گزارش زیر سابقهٔ ارزیابی ۲۰۲۶-۱۱-۲۸ را نگه می‌دارند.
+
+آخرین تطبیق در **۲۰۲۶-۱۱-۲۸** برای شاخهٔ `main` و HEAD `c5faabd` انجام شد. [ExecutionPlan.md](ExecutionPlan.md) ترتیب و معیار پذیرش کارهای باز را مشخص می‌کند. دامنه و تصمیم مالک در [PROJECT_PLAN.md](PROJECT_PLAN.md) §۱۵، طراحی در [DESIGN.md](DESIGN.md) و حدود اجرا در [AUTONOMOUS_EXECUTION.md](AUTONOMOUS_EXECUTION.md) ثبت شده‌اند. این بخش، وضعیت جاری را جایگزین snapshotهای قدیمی و اطلاعات Git در [HANDOFF.md](HANDOFF.md) می‌کند.
+
+## جمع‌بندی پیشرفت
+
+- **وب، B1–B7** — هر ۷ شناسه پیاده‌سازی اولیه دارند. ۳ شناسهٔ زیرساخت، پوسته و قالب Home به معیار فاز خود رسیده‌اند. ۴ شناسهٔ محتوا، SEO، حساب و ادمین/گفت‌وگو باز هستند. بیلد، lint، typecheck و تست‌های وب در گام ۱ موفق‌اند.
+- **API، C1–C7** — هر ۷ شناسه پیاده‌سازی اولیه دارند. API بیلد می‌شود و از کد، مهاجرت، مسیرها و adapterهای موجود می‌توان پیش رفت. پذیرش هیچ‌یک از این ۷ شناسه ثبت نشده است. C1 برای آزمون DB مسدود است و مسیرهای یکپارچهٔ C2 تا C7 هنوز شواهد PostgreSQL ندارند. C5 هم‌اکنون اتصال اولیهٔ SSR و BFF دارد.
+- **کل تحویل، B تا E** — ۲۰ از ۲۲ شناسه ردپای پیاده‌سازی، آماده‌سازی یا آزمون دارند. ۳ شناسه Done، ۱۶ شناسه In progress، ۱ شناسه Blocked و ۲ شناسه Not started هستند. با وزن برابر و امتیاز ۱ برای Done، نیم برای گام شروع‌شده و صفر برای شروع‌نشده، شاخص تقریبی چک‌لیست **۵۲٪** است. این شاخص وزن واقعی کار یا زمان باقی‌مانده را اندازه نمی‌گیرد. آمادگی نسخهٔ کاندید انتشار هنوز تأیید نشده است.
+
+## وضعیت کار و ادعاهای فایل
+
+| مورد | وضعیت جاری |
+|---|---|
+| R0 / تطبیق و برنامه | Done. دامنهٔ این نوبت `docs/ExecutionPlan.md` و `docs/EXECUTION_STATUS.md` بود. |
+| A3.3 / پیش‌نمایش | خروجی طراحی و قرارداد نهایی و بازبینی شد. تأیید صریح مالک برای طراحی ثبت نشده است. پیاده‌سازی و آزمون‌های واقعی در B6/B7/C2/C6/C7 باقی‌اند. |
+| اجرای بعد | ادامهٔ گام ۲، B4/B5/C3/C5، با کارهای باز در گزارش بالای سند. |
+| تغییرات قبلی کاربر | حذف نسخه‌های تکراری `docs/docs/**` و حذف‌های `src/resource/**`، مسیرهای untracked `resource/` و `.vscode/` و شش فایل تولیدیِ tracked در `tests/*/obj/**` در آغاز وجود داشتند. بررسی اولیه در `apps/web` و `apps/api` تغییری نشان نداد. |
+| نگهداری وضعیت | هماهنگ‌کننده پیش از تغییر، دامنه و ادعای فایل را بررسی می‌کند. فرمان، نتیجه، موارد اجرا نشده و گام بعد را ثبت می‌کند. Done پس از تکمیل خروجی و آزمون لازم ثبت می‌شود. |
+
+## وضعیت شناسه‌های طرح اصلی
+
+| شناسه | وضعیت | شواهد و شرط بسته‌شدن |
+|---|---|---|
+| A1 | Done | سند طراحی و تأیید تاریخی مالک ثبت شده‌اند. |
+| A2 | Done | جهت بصری Quiet Luxury تأیید شده است. |
+| A3 | Done | خروجی طراحی A3.1 تا A3.3 تکمیل و بازبینی شد. بررسی محصول واقعی و محتوای قابل انتشار در B–E ادامه دارد. |
+| A3.1 | Done | خروجی پیش‌نمایش با پذیرش مشروط ثبت شده است. بازبینی خوانایی در E2. |
+| A3.2 | Done | طراحی منابع و ادمین تأیید شده است. |
+| A3.3 | Done | پیش‌نمایش و قرارداد طراحی بازبینی شد. تأیید مالک در E4، آزمون عملی در B6/B7/C2/C6/C7. |
+| B1 | Done | چارچوب، TypeScript، Tailwind، ابزارهای بررسی و بیلد. |
+| B2 | Done | مسیر، جهت سند و پوستهٔ سه زبان. آزمون‌های پایهٔ locale/theme قبول شدند. |
+| B3 | Done | قالب Home و assets تأییدشده موجودند. ویرایش و انتشار CMS در C3/C5. |
+| B4 | In progress | مسیرها و قالب‌ها و providerهای عمومی موجودند. تکمیل و بررسی محتوای ادیتوری، پروژه و منبع در گام‌های ۲ و ۴. |
+| B5 | In progress | Metadata، JSON-LD در مسیرهای مرتبط، Feed و Sitemap موجودند. تست Sitemap با fixture قبول شد. canonical/hreflang/سیاست index نیازمند پذیرش گام‌های ۲ و ۸ است. |
+| B6 | In progress | فرم‌های حساب، نمایه، ترجیحات و مسیرهای BFF موجودند. مدیریت کامل حساب و جریان واقعی در گام‌های ۳ و ۷. |
+| B7 | In progress | پنل گفت‌وگو و صفحات مدیریت محتوا، رسانه، صندوق و تعدیل موجودند. نقش‌ها، عملیات کامل و پذیرش در گام‌های ۳، ۴ و ۷. |
+| C1 | Blocked | API بیلد موفق دارد. Compose، health و ۸ مهاجرت موجودند. Docker daemon دسترس‌پذیر نیست و اعمال مهاجرت و readiness با PostgreSQL در گام ۷ باز است. |
+| C2 | In progress | Identity، سیاست‌های MFA، نقش‌ها و نشست در API موجودند. گردش کامل و ابطال نشست/مرزبندی نقش‌ها در گام‌های ۳ و ۷. |
+| C3 | In progress | CRUD چندزبانه، نسخه‌ها، private preview و workflow در کد موجودند. دادهٔ ساخت‌یافته، پوشش UI و اثبات انتشار در گام‌های ۲ و ۷. |
+| C4 | In progress | مدیریت فایل، متادیتا، کنترل دریافت و مدل نسخه موجودند. adapter اسکن، اتصال همهٔ عملیات و آزمون روش دسترسی در گام‌های ۴ و ۷. |
+| C5 | In progress | خواندن محتوای SSR، BFF و ویرایشگر به API وصل‌اند. انتشار/لغو انتشار در زبان درست و تازگی بدون rebuild در گام‌های ۲ و ۷. |
+| C6 | In progress | ارسال/پاسخ، CAPTCHA سمت سرور، moderation و کنترل نرخ پیاده شده‌اند. پوشش عملیات ادمین و آزمون محرمانگی و رد دسترسی در گام‌های ۴ و ۷. |
+| C7 | In progress | outbox، صندوق محلی، ترجیح حساب و adapter HTTP موجودند. پوشش اعلان‌ها، رفتار retry/خطا و تحویل محلی پایدار در گام‌های ۵ و ۷. |
+| D1 | In progress | UI و API برای رضایت و چرخهٔ عضویت و نمای ادمین موجودند. آزمون چرخهٔ کامل در گام‌های ۵ و ۷. |
+| D2 | In progress | فرم، endpoint، صندوق ادمین و سازوکار retention موجودند. آزمون دسترسی و حریم خصوصی در گام‌های ۵ و ۷. |
+| D3 | Not started | ارائهٔ سطح MVP برای لینک تأییدشده و اشتراک‌گذاری در گام ۶. ورود اطلاعات واقعی وابسته به تأیید مالک است. |
+| D4 | In progress | API آمار تجمیعی و SEO و migration موجودند. گردش وب/BFF و داشبورد مانده است، گام‌های ۶ و ۷. |
+| E1 | In progress | harness محلی و نتایج جزئی موجودند. مهاجرت PostgreSQL ایزوله و پذیرش یکپارچه در گام ۷. |
+| E2 | In progress | خودآزمایی fixture مربوط به CDP در ۲۰۲۶-۱۱-۲۹ موفق شد. بررسی صفحات دارای داده، WCAG، Lighthouse و SEO در گام ۸ باقی است. |
+| E3 | In progress | Compose و Dockerfile و دستورهای پراکنده موجودند. تنظیمات نمونه، راهنمای عملیات، CI، backup/restore آزموده و rollback در گام‌های ۶ و ۸. |
+| E4 | Not started | بستهٔ پذیرش نهایی وابسته به E1–E3 و بازبینی مالک، گام ۹. |
+
+## شواهد آزمون و موانع فعلی
+
+| آزمون اجراشده در این بررسی | نتیجه |
+|---|---|
+| `npm.cmd run build` در `apps/web` | موفق، ۹۵ صفحه در مرحلهٔ تولید Next.js پردازش شدند. |
+| `npm.cmd run lint` و `npm.cmd run typecheck` | هر دو موفق. |
+| `npm.cmd test` در `apps/web` | ۱۴ قبول، ۱ شکست. خط ۲۴۸ `tests/http-smoke.test.mjs` انتظار نبود `qa-smoke` دارد. Sitemap فعلی URL fixture منتشرشده را درج می‌کند. سیاست قرارداد و تست در گام ۱ همسو می‌شوند. |
+| `npm.cmd run test:regression` | ۵ از ۵ قبول. |
+| `dotnet build --no-restore` در `apps/api` | موفق، بدون اخطار یا خطا. |
+| `node --test tests/security-runner/safety.test.mjs` | ۴ از ۴ قبول، خودآزمایی runner. |
+| `node --test tests/e2/cdp-audit.test.mjs` | ۱ قبول، ۱ شکست. خطای اجرای fixture برابر `Chrome exited early with code 0` بود. |
+| `docker info --format '{{.ServerVersion}}'` | شکست اتصال به `dockerDesktopLinuxEngine`. ابزارهای PostgreSQL در PATH/سرویس ویندوز پیدا نشدند. وجود Debian در WSL مشاهده شد، PostgreSQL آن بررسی نشد. |
+| آزمون PostgreSQL، backup/restore و E2E روی DB | در این بررسی اجرا نشد. فقط DB تازهٔ ایزوله در گام ۷ مجاز است. |
+| اجرای زندهٔ runner در حالت بدون DB | فرمان راه‌اندازی فرایند Testing در این نوبت از سوی ابزار رد شد. نتیجهٔ پیشین ۳ قبول و ۴ اجرا نشده، تاریخی است. |
+
+شواهد تاریخی ۲۰۲۶-۱۱-۲۲ شامل ۱۰ بررسی adapter ایمیل با handler ساختگی، ۱۷ بررسی storage بدون DB و ۱۰۵ مشاهدهٔ مرورگر با ۸۷ خطای ۵۰۳ است. این‌ها به ترتیب شواهد adapter، storage و مرور محدوده‌ای از صفحات در وضعیت قطعی DB هستند. WCAG 2.2 AA، عملکرد صفحات دارای محتوا، تحویل واقعی، اجرای یکپارچه و restore همچنان شواهد پذیرش لازم دارند.
+
+برای بازبینی یا انتشار عمومی، URL سایت، سیاست ایندکس، صحت متن و ترجمه‌ها، لینک‌های واقعی، پیکربندی CAPTCHA و ایمیل و اسکنر تولید در گام ۹ مطرح می‌شوند. این بررسی کد برنامه، دادهٔ PostgreSQL، تنظیمات محرمانه یا وضعیت انتشار را تغییر نداد.
+
+## سابقهٔ اجرای پیشین
+
+<details>
+<summary>سوابق تیم و گزارش‌های تاریخی تا ۲۰۲۶-۱۱-۲۲</summary>
 
 ## Execution log
 
@@ -342,3 +421,5 @@ Fixed and completed Home/CMS/sitemap implementation:
 - `PUBLIC_SITE_URL` environment variable not configured — sitemap/feed return 503 until set.
 
 No `Done` is claimed for any DB-backed or production-facing capability. Local/test adapters remain Development/Testing-only and production fail-closed.
+
+</details>

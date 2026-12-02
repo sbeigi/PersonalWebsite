@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Locale } from "@/i18n/locales";
 
 type Kind = "Page" | "Article" | "Project" | "Resource";
@@ -24,23 +24,48 @@ function emptyEditor(locale: Locale, kind: Kind = "Article"): Editor {
 
 export function AdminContentEditor({ locale }: Readonly<{ locale: Locale }>) {
   const text = copy[locale];
+  const conflictMessage = {
+    fa: "این محتوا تغییر کرده است. برای ادامه نسخهٔ تازه را بارگذاری و تغییرات خود را بررسی کنید.",
+    en: "This content has changed. Reload the latest version and review your changes.",
+    tr: "Bu içerik değişti. Devam etmek için son sürümü yükleyip değişikliklerinizi gözden geçirin.",
+  }[locale];
   const [filterKind, setFilterKind] = useState<Kind>("Article");
   const [filterLocale, setFilterLocale] = useState<Locale>(locale);
   const [items, setItems] = useState<readonly Variant[]>([]);
   const [editor, setEditor] = useState<Editor>(() => emptyEditor(locale));
+  const savedEditor = useRef(JSON.stringify(emptyEditor(locale)));
   const [revisions, setRevisions] = useState<readonly Revision[]>([]);
   const [preview, setPreview] = useState<{ title: string; summary: string; body: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const unsavedWarning = {
+    fa: "تغییرات ذخیره نشده‌اند. از آن‌ها صرف‌نظر شود؟",
+    en: "There are unsaved changes. Discard them?",
+    tr: "Kaydedilmemiş değişiklikler var. İptal edilsin mi?",
+  }[locale];
+
+  useEffect(() => {
+    if (JSON.stringify(editor) === savedEditor.current) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [editor]);
+
+  function canLeaveEditor() {
+    if (saving) return false;
+    return JSON.stringify(editor) === savedEditor.current || window.confirm(unsavedWarning);
+  }
 
   const loadItems = useCallback(async () => {
     setLoading(true); setError("");
     try {
       const response = await fetch(`/api/backend/content?kind=${filterKind}&locale=${filterLocale}`, { cache: "no-store" });
       if (!response.ok) throw new Error("list_failed");
-      const result = await response.json() as { items: Variant[] };
-      setItems(result.items ?? []);
+      const result = await response.json() as Variant[];
+      if (!Array.isArray(result)) throw new Error("invalid_content_list");
+      setItems(result);
     } catch { setItems([]); setError(text.unavailable); }
     finally { setLoading(false); }
   }, [filterKind, filterLocale, text.unavailable]);
@@ -51,16 +76,19 @@ export function AdminContentEditor({ locale }: Readonly<{ locale: Locale }>) {
   }, [loadItems]);
 
   async function selectItem(item: Variant) {
+    if (!canLeaveEditor()) return;
     setError(""); setMessage(""); setPreview(null); setRevisions([]);
     try {
       const response = await fetch(`/api/backend/content/${item.id}/${item.locale}`, { cache: "no-store" });
       if (!response.ok) throw new Error("content_read_failed");
       const value = await response.json() as Variant & { body?: string; seoTitle?: string; seoDescription?: string };
-      setEditor({ id: item.id, kind: value.kind, locale: value.locale, slug: value.slug, status: value.status, title: value.title, summary: value.summary ?? "", body: value.body ?? "", seoTitle: value.seoTitle ?? "", seoDescription: value.seoDescription ?? "", imageAltText: value.imageAltText ?? "", isFeatured: value.isFeatured === true, featuredOrder: value.featuredOrder ?? 0, heroPrimaryActionLabel: value.heroPrimaryActionLabel ?? "", heroPrimaryActionHref: value.heroPrimaryActionHref ?? "", heroSecondaryActionLabel: value.heroSecondaryActionLabel ?? "", heroSecondaryActionHref: value.heroSecondaryActionHref ?? "", version: value.version, translation: false });
+      const nextEditor: Editor = { id: item.id, kind: value.kind, locale: value.locale, slug: value.slug, status: value.status, title: value.title, summary: value.summary ?? "", body: value.body ?? "", seoTitle: value.seoTitle ?? "", seoDescription: value.seoDescription ?? "", imageAltText: value.imageAltText ?? "", isFeatured: value.isFeatured === true, featuredOrder: value.featuredOrder ?? 0, heroPrimaryActionLabel: value.heroPrimaryActionLabel ?? "", heroPrimaryActionHref: value.heroPrimaryActionHref ?? "", heroSecondaryActionLabel: value.heroSecondaryActionLabel ?? "", heroSecondaryActionHref: value.heroSecondaryActionHref ?? "", version: value.version, translation: false };
+      savedEditor.current = JSON.stringify(nextEditor);
+      setEditor(nextEditor);
     } catch { setError(text.unavailable); }
   }
 
-  function newContent() { setEditor(emptyEditor(filterLocale, filterKind)); setPreview(null); setMessage(""); setError(""); setRevisions([]); }
+  function newContent() { if (!canLeaveEditor()) return; const nextEditor = emptyEditor(filterLocale, filterKind); savedEditor.current = JSON.stringify(nextEditor); setEditor(nextEditor); setPreview(null); setMessage(""); setError(""); setRevisions([]); }
   async function csrf() {
     const response = await fetch("/api/backend/auth/csrf", { cache: "no-store" });
     if (!response.ok) throw new Error("csrf_unavailable");
@@ -69,28 +97,39 @@ export function AdminContentEditor({ locale }: Readonly<{ locale: Locale }>) {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setMessage("");
+    if (saving) return;
+    setSaving(true);
     try {
       const token = await csrf();
       const payload = { kind: editor.kind, locale: editor.locale, slug: editor.slug, status: editor.status, title: editor.title, summary: editor.summary || null, body: editor.body, seoTitle: editor.seoTitle || null, seoDescription: editor.seoDescription || null, imageAltText: editor.imageAltText || null, isFeatured: editor.isFeatured, featuredOrder: editor.featuredOrder, heroPrimaryActionLabel: editor.heroPrimaryActionLabel || null, heroPrimaryActionHref: editor.heroPrimaryActionHref || null, heroSecondaryActionLabel: editor.heroSecondaryActionLabel || null, heroSecondaryActionHref: editor.heroSecondaryActionHref || null };
       const path = editor.translation ? `/api/backend/content/${editor.id}/${editor.locale}` : editor.id ? `/api/backend/content/${editor.id}/${editor.locale}` : "/api/backend/content";
       const method = editor.translation || !editor.id ? "POST" : "PUT";
       const response = await fetch(path, { method, headers: { "content-type": "application/json", "x-csrf-token": token, ...(method === "PUT" && editor.version ? { "if-match": `"${editor.version}"` } : {}) }, body: JSON.stringify(payload), cache: "no-store" });
+      if (response.status === 428 || (response.status === 409 && (await response.clone().json().catch(() => ({}))).error === "version_conflict")) { setError(conflictMessage); return; }
       if (!response.ok) throw new Error(`save_${response.status}`);
       const result = await response.json().catch(() => ({})) as { id?: string; version?: string };
-      setEditor((value) => ({ ...value, id: result.id ?? value.id, version: result.version, translation: false }));
+      const nextEditor = { ...editor, id: result.id ?? editor.id, version: result.version, translation: false };
+      savedEditor.current = JSON.stringify(nextEditor);
+      setEditor(nextEditor);
       setMessage(text.saved); await loadItems();
     } catch { setError(text.unavailable); }
+    finally { setSaving(false); }
   }
 
   async function transition(action: "publish" | "unpublish" | "archive" | "restore") {
     if (!editor.id || !editor.version) return;
+    if (!canLeaveEditor()) return;
     setError(""); setMessage("");
     try {
       const token = await csrf();
       const response = await fetch(`/api/backend/content/${editor.id}/${editor.locale}/${action}`, { method: "POST", headers: { "x-csrf-token": token, "if-match": `"${editor.version}"` }, cache: "no-store" });
+      if (response.status === 428 || (response.status === 409 && (await response.clone().json().catch(() => ({}))).error === "version_conflict")) { setError(conflictMessage); return; }
       if (!response.ok) throw new Error("workflow_failed");
       const result = await response.json() as { status: Status; version: string };
-      setEditor((value) => ({ ...value, status: result.status, version: result.version }));
+      const saved = JSON.parse(savedEditor.current) as Editor;
+      const nextEditor = { ...saved, status: result.status, version: result.version };
+      savedEditor.current = JSON.stringify(nextEditor);
+      setEditor(nextEditor);
       setMessage(text.saved); await loadItems();
     } catch { setError(text.unavailable); }
   }
@@ -133,18 +172,22 @@ export function AdminContentEditor({ locale }: Readonly<{ locale: Locale }>) {
           {loading ? <p role="status">{text.loading}</p> : items.length === 0 ? <p>{error || text.empty}</p> : items.map((item) => <button type="button" className="admin-list-item" key={`${item.id}-${item.locale}`} onClick={() => void selectItem(item)}><strong>{item.title}</strong><span>{item.status} · {item.locale} · {item.slug}</span></button>)}
         </section>
         <form className="admin-editor-form" onSubmit={save}>
-          <div className="admin-editor-heading"><h2>{editor.title || text.new}</h2>{editor.id && <button type="button" className="admin-text-button" onClick={() => { setEditor((value) => ({ ...value, translation: true, locale: filterLocale, status: "Draft", title: "", slug: "", summary: "", body: "", seoTitle: "", seoDescription: "", imageAltText: "", isFeatured: false, featuredOrder: 0, heroPrimaryActionLabel: "", heroPrimaryActionHref: "", heroSecondaryActionLabel: "", heroSecondaryActionHref: "", version: undefined })); }}>{text.makeTranslation}</button>}</div>
+          <fieldset disabled={saving} style={{ display: "contents" }}>
+          <div className="admin-editor-heading"><h2>{editor.title || text.new}</h2>{editor.id && <button type="button" className="admin-text-button" onClick={() => { if (!canLeaveEditor()) return; setEditor((value) => ({ ...value, translation: true, locale: filterLocale, status: "Draft", title: "", slug: "", summary: "", body: "", seoTitle: "", seoDescription: "", imageAltText: "", isFeatured: false, featuredOrder: 0, heroPrimaryActionLabel: "", heroPrimaryActionHref: "", heroSecondaryActionLabel: "", heroSecondaryActionHref: "", version: undefined })); }}>{text.makeTranslation}</button>}</div>
           <div className="admin-editor-controls"><label>{text.kind}<select disabled={Boolean(editor.id)} value={editor.kind} onChange={(event) => setEditor({ ...editor, kind: event.target.value as Kind })}><option>Page</option><option>Article</option><option>Project</option><option>Resource</option></select></label><label>{text.locale}<select disabled={Boolean(editor.id) && !editor.translation} value={editor.locale} onChange={(event) => setEditor({ ...editor, locale: event.target.value as Locale })}><option value="fa">fa</option><option value="en">en</option><option value="tr">tr</option></select></label><label>{text.status}<select disabled={readOnly} value={editor.status} onChange={(event) => setEditor({ ...editor, status: event.target.value as Status })}><option>Draft</option><option>Review</option>{editor.status === "Published" && <option>Published</option>}{editor.status === "Archived" && <option>Archived</option>}</select></label></div>
           <label>{text.titleField}<input required maxLength={240} value={editor.title} onChange={(event) => setEditor({ ...editor, title: event.target.value })} /></label>
           <label>{text.slug}<input required maxLength={180} pattern="[A-Za-z0-9_-]+" value={editor.slug} onChange={(event) => setEditor({ ...editor, slug: event.target.value })} /></label>
           <label>{text.summary}<textarea maxLength={1000} value={editor.summary} onChange={(event) => setEditor({ ...editor, summary: event.target.value })} rows={3} /></label>
-          <label>{text.body}<textarea maxLength={100000} value={editor.body} onChange={(event) => setEditor({ ...editor, body: event.target.value })} rows={12} /></label>
+          <label>{text.body}<textarea maxLength={100000} value={editor.body} onChange={(event) => setEditor({ ...editor, body: event.target.value })} rows={12} aria-describedby={editor.kind === "Article" ? "article-body-help" : undefined} /></label>
+          {editor.kind === "Article" && <p id="article-body-help" className="admin-note">{
+            { fa: "برای عنوان از ##، برای فهرست از - و برای قطعه‌کد از سه نشانهٔ ` استفاده کنید. بخش‌ها را با یک خط خالی جدا کنید.", en: "Use ## for headings, - for lists, and triple backticks for code. Separate blocks with a blank line.", tr: "Başlık için ##, liste için - ve kod için üç ters tırnak kullanın. Bölümleri boş satırla ayırın." }[locale]
+          }</p>}
           <label>{text.seoTitle}<input maxLength={240} value={editor.seoTitle} onChange={(event) => setEditor({ ...editor, seoTitle: event.target.value })} /></label>
           <label>{text.seoDescription}<textarea maxLength={500} value={editor.seoDescription} onChange={(event) => setEditor({ ...editor, seoDescription: event.target.value })} rows={2} /></label>
+          <label className="account-checkbox"><input type="checkbox" checked={editor.isFeatured} onChange={(event) => setEditor({ ...editor, isFeatured: event.target.checked })} />{text.featured}</label>
+          <label>{text.featuredOrder}<input type="number" min="0" max="999" value={editor.featuredOrder} onChange={(event) => setEditor({ ...editor, featuredOrder: Math.max(0, Math.min(999, Number(event.target.value) || 0)) })} /></label>
           {editor.kind === "Page" && <>
             <label>{text.imageAlt}<input maxLength={500} value={editor.imageAltText} onChange={(event) => setEditor({ ...editor, imageAltText: event.target.value })} /></label>
-            <label className="account-checkbox"><input type="checkbox" checked={editor.isFeatured} onChange={(event) => setEditor({ ...editor, isFeatured: event.target.checked })} />{text.featured}</label>
-            <label>{text.featuredOrder}<input type="number" min="0" max="999" value={editor.featuredOrder} onChange={(event) => setEditor({ ...editor, featuredOrder: Math.max(0, Math.min(999, Number(event.target.value) || 0)) })} /></label>
             <label>{text.heroPrimaryLabel}<input maxLength={240} value={editor.heroPrimaryActionLabel} onChange={(event) => setEditor({ ...editor, heroPrimaryActionLabel: event.target.value })} /></label>
             <label>{text.heroPrimaryHref}<input maxLength={500} value={editor.heroPrimaryActionHref} onChange={(event) => setEditor({ ...editor, heroPrimaryActionHref: event.target.value })} /></label>
             <label>{text.heroSecondaryLabel}<input maxLength={240} value={editor.heroSecondaryActionLabel} onChange={(event) => setEditor({ ...editor, heroSecondaryActionLabel: event.target.value })} /></label>
@@ -162,6 +205,7 @@ export function AdminContentEditor({ locale }: Readonly<{ locale: Locale }>) {
           {message && <p className="account-message" role="status">{message}</p>}{error && <p className="account-error" role="alert">{error}</p>}
           {preview && <section className="admin-private-preview"><h3>{text.previewLabel}</h3><h4>{preview.title}</h4><p>{preview.summary}</p><p className="admin-preview-body">{preview.body}</p></section>}
           {revisions.length > 0 && <section className="admin-revisions"><h3>{text.revisions}</h3>{revisions.map((revision) => <details key={revision.id}><summary>{text.revision} · {new Date(revision.createdAt).toLocaleString(locale)}</summary><pre>{revision.snapshotJson}</pre></details>)}</section>}
+          </fieldset>
         </form>
       </div>
     </section>

@@ -3,6 +3,7 @@ import type { Locale } from "@/i18n/locales";
 import { articleUiCopy } from "@/i18n/locales";
 import type { ArticleBlock, PublishedArticle } from "@/content/articles-provider";
 import { DiscussionPanel } from "@/components/discussion-panel";
+import { ArticleCode } from "@/components/article-code";
 
 function ArticleBlockView({ block, locale }: Readonly<{ block: ArticleBlock; locale: Locale }>) {
   switch (block.type) {
@@ -22,18 +23,7 @@ function ArticleBlockView({ block, locale }: Readonly<{ block: ArticleBlock; loc
       return <List>{block.items.map((item, index) => <li key={`${index}-${item[locale]}`}>{item[locale]}</li>)}</List>;
     }
     case "code":
-      return (
-        <figure className="article-code-block">
-          <figcaption><bdi dir="ltr">{block.language[locale]}</bdi></figcaption>
-          <pre dir="ltr" tabIndex={0} aria-label={block.language[locale]}>
-            <code>{block.segments.map((segment, index) => (
-              <span className={`code-token code-token-${segment.token}`} key={`${index}-${segment.text}`}>
-                {segment.text}
-              </span>
-            ))}</code>
-          </pre>
-        </figure>
-      );
+      return <ArticleCode locale={locale} language={block.language[locale]} segments={block.segments} />;
     case "table":
       return (
         <div className="article-table-scroll" role="region" tabIndex={0} aria-label={block.caption[locale]}>
@@ -57,6 +47,7 @@ export function ArticleDetailTemplate({
     dateStyle: "long",
     timeZone: "UTC",
   });
+  const publishedDate = new Date(article.publishedAt);
 
   return (
     <main className="article-detail-page container" id="main">
@@ -68,7 +59,7 @@ export function ArticleDetailTemplate({
         <h1>{article.title}</h1>
         <p className="article-detail-summary">{article.summary}</p>
         <div className="article-detail-meta">
-          <span><time dateTime={article.publishedAt}>{formatter.format(new Date(article.publishedAt))}</time></span>
+          {Number.isFinite(publishedDate.getTime()) && <span><time dateTime={article.publishedAt}>{formatter.format(publishedDate)}</time></span>}
           <span>{new Intl.NumberFormat(locale).format(article.readingMinutes)} {copy.readingTime}</span>
           {article.author && <span>{article.author}</span>}
         </div>

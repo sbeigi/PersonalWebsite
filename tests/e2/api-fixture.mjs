@@ -71,7 +71,7 @@ const server = createServer((request, response) => {
   if (route === '/api/v1/auth/csrf' && request.method === 'GET')
     return sendJson(response, 200, { token: 'e2-fixture-csrf-token' }, { 'set-cookie': 'pb.csrf=e2-fixture-csrf-cookie; Path=/; HttpOnly; SameSite=Lax' });
 
-  if (route === '/api/v1/content' && request.method === 'GET') return sendJson(response, adminCookie ? 200 : 401, { items: [] });
+  if (route === '/api/v1/content' && request.method === 'GET') return sendJson(response, adminCookie ? 200 : 401, []);
   if (route === '/api/v1/admin/comments' && request.method === 'GET') return sendJson(response, adminCookie ? 200 : 401, { page: 1, items: [] });
   if (route === '/api/v1/admin/media' && request.method === 'GET') return sendJson(response, adminCookie ? 200 : 401, { items: [] });
   if (route === '/api/v1/admin/contact' && request.method === 'GET') return sendJson(response, adminCookie ? 200 : 401, []);

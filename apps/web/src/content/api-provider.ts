@@ -4,6 +4,7 @@ import type { Locale } from "@/i18n/locales";
 export type PublicContentKind = "Page" | "Article" | "Project" | "Resource";
 export type ApiPublicItem = Readonly<{
   id: string;
+  variantId?: string;
   kind: string;
   locale: Locale;
   slug: string;
@@ -42,6 +43,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function parseItem(value: unknown): ApiPublicItem {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.kind !== "string" ||
       typeof value.locale !== "string" || !["fa", "en", "tr"].includes(value.locale) ||
+      (value.variantId !== undefined && typeof value.variantId !== "string") ||
       typeof value.slug !== "string" || typeof value.title !== "string" ||
       !(typeof value.summary === "string" || value.summary === null) ||
       !(typeof value.publishedAt === "string" || value.publishedAt === null) ||
@@ -76,7 +78,7 @@ export async function getPublicItem(kind: PublicContentKind, locale: Locale, slu
   if (!response.ok) throw new ContentServiceUnavailableError(`Public content service returned ${response.status}`);
   try {
     const item = parseItem(await response.json());
-    if (item.locale !== locale || !item.slug || item.kind.toLowerCase() !== kind.toLowerCase()) return null;
+    if (item.locale !== locale || item.slug !== slug || item.kind.toLowerCase() !== kind.toLowerCase()) return null;
     return item;
   } catch (error) {
     if (error instanceof ContentServiceUnavailableError) throw error;

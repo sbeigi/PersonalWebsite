@@ -43,7 +43,7 @@ function isSafeUrl(href: string): boolean {
     const url = new URL(href);
     return safeSchemes.has(url.protocol);
   } catch {
-    return href.startsWith("/");
+    return href.startsWith("/") && !href.startsWith("//") && !href.includes("\\");
   }
 }
 

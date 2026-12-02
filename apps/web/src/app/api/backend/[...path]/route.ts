@@ -42,6 +42,7 @@ function allowed(method: string, path: string[]) {
   if (["auth/register", "auth/verify-email", "auth/login", "auth/login/2fa", "auth/logout", "auth/password/forgot", "auth/password/reset", "newsletter/subscribe", "newsletter/confirm", "newsletter/unsubscribe", "contact"].includes(route)) return method === "POST";
   if (route === "content") return method === "GET" || method === "POST";
   if (route === "admin/comments") return method === "GET";
+  if (route === "admin/comments/moderate-bulk") return method === "POST";
   if (route === "admin/contact" || route === "admin/newsletter") return method === "GET";
   if (/^admin\/contact\/[0-9a-f-]{36}$/i.test(route)) return method === "DELETE";
   if (/^admin\/comments\/[0-9a-f-]{36}\/moderate$/i.test(route)) return method === "POST";
@@ -54,6 +55,7 @@ function allowed(method: string, path: string[]) {
   if (/^content\/[0-9a-f-]{36}\/(fa|en|tr)\/revisions$/i.test(route)) return method === "GET";
   if (/^content\/[0-9a-f-]{36}\/(fa|en|tr)\/(preview-token|publish|unpublish|archive|restore)$/i.test(route)) return method === "POST";
   if (/^public\/media\/[0-9a-f-]{36}$/i.test(route)) return method === "GET";
+  if (/^public\/resources\/[0-9a-f-]{36}\/downloads(?:\/[0-9a-f-]{36})?$/i.test(route)) return method === "GET";
   if (/^preview\/[0-9a-f-]{36}\/(fa|en|tr)$/i.test(route)) return method === "GET";
   return false;
 }
@@ -98,7 +100,7 @@ async function forward(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "upstream_redirect_rejected" }, { status: 502, headers: { "cache-control": "no-store" } });
     }
     const responseHeaders = new Headers({ "cache-control": "no-store" });
-    for (const name of ["content-type", "content-disposition", "retry-after", "www-authenticate", "etag"]) {
+    for (const name of ["content-type", "content-disposition", "content-range", "accept-ranges", "x-content-type-options", "retry-after", "www-authenticate", "etag"]) {
       const value = upstream.headers.get(name);
       if (value) responseHeaders.set(name, value);
     }

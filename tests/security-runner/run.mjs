@@ -71,7 +71,7 @@ function totp(secret, timeMs = Date.now()) {
 }
 
 function contentRequest(locale, slug, status) {
-  return { kind: "Article", locale, slug, status, title: "Disposable security test content", summary: "Test-only content.", body: "Test-only body.", seoTitle: "Security test", seoDescription: "Disposable test record." };
+  return { kind: "Article", locale, slug, status, title: "Disposable security test content", summary: "Test-only content.", body: "Test-only code List<string> and <script>alert(1)</script>.", seoTitle: "Security test", seoDescription: "Disposable test record." };
 }
 
 async function runContentWorkflow(baseUrl, jar, csrf) {
@@ -103,6 +103,7 @@ async function runContentWorkflow(baseUrl, jar, csrf) {
   const preview = await apiRequest(baseUrl, `api/v1/preview/${contentId}/en?token=${encodeURIComponent(previewToken.body.token)}`);
   requireStatus(preview, [200], "authorized bearer preview");
   if (preview.body?.preview !== true || preview.body?.status !== "Review" || preview.headers.get("cache-control") !== "no-store") throw new Error("Preview response did not return the protected Review content with no-store.");
+  if (preview.body?.body !== contentRequest("en", enSlug, "Review").body) throw new Error("Preview did not preserve plain-text source including generic type syntax.");
   requireStatus(await apiRequest(baseUrl, `api/v1/preview/${contentId}/fa?token=${encodeURIComponent(previewToken.body.token)}`), [404], "preview token is bound to locale");
 
   const publish = await apiRequest(baseUrl, `api/v1/content/${contentId}/en/publish`, { jar, method: "POST", headers: { "X-CSRF-TOKEN": csrf, "If-Match": `"${enVersion}"` }, json: {} });
@@ -236,7 +237,7 @@ async function main() {
     if (marker.body?.captchaProviderConfigured !== false) throw new Error("refusing CAPTCHA probe unless the Testing API reports no external CAPTCHA provider configured");
 
     const jar = new CookieJar();
-    const csrf = await getCsrf(baseUrl, jar);
+    let csrf = await getCsrf(baseUrl, jar);
     const login = await apiRequest(baseUrl, "api/v1/auth/login", {
       jar,
       method: "POST",
@@ -247,6 +248,7 @@ async function main() {
     if (login.body?.emailVerified !== true) throw new Error("CAPTCHA test fixture reader must have a verified email.");
     if ((login.body?.roles ?? []).some((role) => role === "Admin" || role === "Moderator")) throw new Error("CAPTCHA fixture must be a reader without privileged roles.");
     if (!jar.header().includes("pb.session=")) throw new Error("Successful fixture login did not issue the expected session cookie.");
+    csrf = await getCsrf(baseUrl, jar);
 
     const readerAdminAttempt = await apiRequest(baseUrl, "api/v1/admin/comments?status=Pending&page=1", { jar });
     requireStatus(readerAdminAttempt, [403], "authenticated reader cannot access moderation admin route");
@@ -304,9 +306,12 @@ async function main() {
     for (const name of ["SECURITY_TEST_MFA_ADMIN_USERNAME", "SECURITY_TEST_MFA_ADMIN_PASSWORD"]) {
       if (!process.env[name]) throw new Error(`required disposable Admin fixture ${name} is not configured (check is not skipped)`);
     }
+    // The preceding reader and login checks share the API's per-IP one-minute auth limit.
+    // Wait for that production-equivalent window rather than weakening the limiter.
+    await new Promise((resolve) => setTimeout(resolve, 61_000));
 
     const first = new CookieJar();
-    const firstCsrf = await getCsrf(baseUrl, first);
+    let firstCsrf = await getCsrf(baseUrl, first);
     const firstLogin = await apiRequest(baseUrl, "api/v1/auth/login", {
       jar: first,
       method: "POST",
@@ -316,9 +321,10 @@ async function main() {
     requireStatus(firstLogin, [200], "Admin fixture login with MFA disabled");
     if (firstLogin.body?.emailVerified !== true || !(firstLogin.body?.roles ?? []).includes("Admin")) throw new Error("MFA fixture must be a verified Admin account.");
     if (!first.header().includes("pb.session=")) throw new Error("Initial password login did not issue a session.");
+    firstCsrf = await getCsrf(baseUrl, first);
 
     const second = new CookieJar();
-    const secondCsrf = await getCsrf(baseUrl, second);
+    let secondCsrf = await getCsrf(baseUrl, second);
     const secondLogin = await apiRequest(baseUrl, "api/v1/auth/login", {
       jar: second,
       method: "POST",
@@ -327,6 +333,7 @@ async function main() {
     });
     requireStatus(secondLogin, [200], "second password-only Admin session");
     if (!second.header().includes("pb.session=")) throw new Error("Second password login did not issue a session.");
+    secondCsrf = await getCsrf(baseUrl, second);
 
     requireStatus(await apiRequest(baseUrl, "api/v1/admin/comments?status=Pending&page=1", { jar: first }), [403], "password-only Admin session cannot use MFA-protected moderation");
 
@@ -365,7 +372,7 @@ async function main() {
       requireStatus(oldProfile, [401, 403], "revoked second pre-MFA session");
 
       fresh = new CookieJar();
-      const freshCsrf = await getCsrf(baseUrl, fresh);
+      let freshCsrf = await getCsrf(baseUrl, fresh);
       const passwordOnly = await apiRequest(baseUrl, "api/v1/auth/login", {
         jar: fresh,
         method: "POST",
@@ -383,6 +390,7 @@ async function main() {
       });
       requireStatus(verified, [200], "TOTP login");
       if (!(verified.body?.roles ?? []).includes("Admin") || !fresh.header().includes("pb.session=")) throw new Error("Valid MFA login did not issue the Admin session.");
+      freshCsrf = await getCsrf(baseUrl, fresh);
 
       const adminAccess = await apiRequest(baseUrl, "api/v1/admin/comments?status=Pending&page=1", { jar: fresh });
       requireStatus(adminAccess, [200], "MFA-verified Admin endpoint access");
