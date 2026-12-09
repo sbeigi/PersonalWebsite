@@ -1,6 +1,18 @@
+# F0 engineering baseline — 2026-12-09
+
+Current audit checkpoint: actual local starting HEAD `746c179e5e698aa1074bad741a723dd335fb0dcd` on `main`, clean at inspection. It differs from manager-provided baseline `b0bd253a091aee9c11f356831084dc788e080c89`. No history changes. F0 does not advance feature phases and is not release approval. Local/DB-independent gates passed; PostgreSQL-backed runtime validation remains blocked.
+
+- Root ignore rules and minimal validation workflow added. 280 tracked generated `tests/*/bin` and `tests/*/obj` files remain in Git. `.env`/key scan found no tracked local env or PEM/PFX/key files. Appsettings and `docs/inputs/Resume_FA.pdf` were identified but their contents were not displayed.
+- Locally passed: frontend clean install, production build, ESLint, TypeScript, 22/22 web tests, 5/5 regressions; API build (0 warnings/errors); EmailAdapterSmoke (10 assertions); MediaStorageSmoke (17 checks); security runner safety tests 4/4. API liveness: 200; readiness: 503 with intentionally unreachable database. Security runner `--no-db`: 3 passed, 0 failed, 4 not run.
+- `npm ci` reported 2 audit advisories (1 low, 1 critical); no automatic audit fix was run. CI workflow is configured but has not run.
+- PostgreSQL 17 pulls stalled; PostgresSmoke/migrations remain unrun. Local Next production startup with API_BASE_URL was blocked by tool policy. Populated public page and authenticated Web→BFF→API→DB journey are **not verified**. Independent review is required before F1.
+
+---
 # Release readiness — working record
 
-This is not a release candidate. The owner has authorized local implementation and testing, not public launch. See `docs/EXECUTION_STATUS.md` for the authoritative detailed history and `docs/HANDOFF.md` for continuation. Branch `main`, HEAD `0f9b191`; working tree NOT clean (see Git status in EXECUTION_STATUS.md).
+## Historical readiness snapshot (2026-11-22; superseded by F0 above)
+
+This is not a release candidate. The owner authorized local implementation and testing, not public launch. The paragraph below records historical HEAD `0f9b191`; see the F0 checkpoint above for current repository state.
 
 | Area | Current state | Evidence or gap |
 | --- | --- | --- |

@@ -1,3 +1,34 @@
+# F0 — مبنای مهندسی قابل‌تکرار — ۲۰۲۶-۱۲-۰۹
+
+## مبنای این ممیزی
+
+- HEAD واقعی آغاز کار: `746c179e5e698aa1074bad741a723dd335fb0dcd` روی `main`؛ در آغاز working tree پاک بود. با baseline اعلام‌شدهٔ مدیر فنی (`b0bd253a091aee9c11f356831084dc788e080c89`) یکسان نیست؛ آن SHA محلی نبود و checkout یا تاریخچه تغییر داده نشد.
+- این بخش شواهد جاری F0 است و جای گزارش‌های تاریخی زیر را می‌گیرد؛ شناسه‌های B–E و وضعیت مرحلهٔ دوم تغییر نمی‌کنند. F0 ممیزی مهندسی است، نه آغاز F1.
+- Compose و راهنمای تست هر دو PostgreSQL 17 می‌گویند. Docker Engine در WSL Ubuntu نسخهٔ 29.7.2 در دسترس است. Compose پایگاه توسعه‌ای پایدار `personalbranding` و volumeهای خود را دارد؛ آزمون از آن‌ها استفاده نمی‌کند.
+
+## تغییرات و پاکیزگی مخزن
+
+- `.gitignore` ریشه افزوده شد: خروجی .NET، Node/Next، محیط محلی/secret، IDE و گزارش‌های تولیدشده.
+- `.github/workflows/validate.yml` افزوده شد: frontend با Node 22 و lockfile؛ backend با .NET 10، سرویس PostgreSQL 17، migration smoke، smokeهای ایمیل/رسانه و self-test امنیت.
+- ۲۸۰ فایل `bin/obj` زیر `tests/{PostgresSmoke,EmailAdapterSmoke,MediaStorageSmoke}` از پیش track شده‌اند. حذف نشدند. اجرای build فایل‌های تولیدشدهٔ trackشده را تغییر داد؛ تغییرات محلی فقط همین مسیرهای خروجی به نسخهٔ آغاز کار بازگردانده شدند.
+- فایل‌های تنظیمات `appsettings*.json` و `docs/inputs/Resume_FA.pdf` وجود دارند. فقط نام/وجود آن‌ها بررسی شد، محتوا چاپ نشد. `.env` یا فایل کلید PEM/PFX ردیابی‌شده یافت نشد. `npm ci` تعداد ۲ مورد advisory گزارش داد (۱ low و ۱ critical)؛ وابستگی‌ها ارتقا داده نشدند.
+
+## اعتبارسنجی محلی
+
+- در `apps/web`: `npm ci` موفق؛ `npm run build`, `npm run lint`, `npm run typecheck`, `npm test` (۲۲/۲۲), `npm run test:regression` (۵/۵)، همگی exit 0.
+- API/backend (همه از ریشه): `dotnet restore apps/api/PersonalBranding.Api.csproj` exit 0؛ `dotnet build apps/api/PersonalBranding.Api.csproj --no-restore` exit 0 (۰ warning/۰ error)؛ `dotnet build tests/PostgresSmoke/PostgresSmoke.csproj` exit 0؛ `dotnet build tests/EmailAdapterSmoke/EmailAdapterSmoke.csproj` exit 0؛ `dotnet run --no-build --project tests/EmailAdapterSmoke/EmailAdapterSmoke.csproj` exit 0 (۱۰ assertion)؛ `dotnet build tests/MediaStorageSmoke/MediaStorageSmoke.csproj` exit 0؛ `dotnet run --no-build --project tests/MediaStorageSmoke/MediaStorageSmoke.csproj` exit 0 (۱۷ check). Buildها برای پروژه‌های smoke restore ضمنی نیز انجام دادند.
+- اجرا نشد: `dotnet run --project tests/PostgresSmoke/PostgresSmoke.csproj`؛ به پایگاه مستقل PostgreSQL 17 دسترسی نرسید، بنابراین exit code ندارد و هیچ migrationی اجرا نشد.
+- `node --check tests/security-runner/run.mjs` موفق؛ `node --test tests/security-runner/safety.test.mjs`: ۴/۴ قبول. این self-test مسیرهای API را نمی‌آزماید.
+- Docker WSL در دسترس بود، اما image محلی PostgreSQL 17 وجود نداشت. `wsl.exe -d Ubuntu -u root -- docker pull postgres:17` و `... docker pull postgres:17-alpine` شروع شدند و layerها دریافت شدند، ولی هر دو روی انتظار نامحدود پایان image گیر کردند و پیش از ساخت container قطع شدند. هیچ volume یا container آزمایشی ساخته نشد؛ پایگاه `cinematicket-postgres-1` روی 5432 عمداً دست‌نخورده ماند. بنابراین `PostgresSmoke` و migrationها اجرا نشدند.
+- API واقعی در Testing و loopback روی 5191، با مهاجرت خاموش و connection عمداً غیرقابل‌دسترسی روی port 1 اجرا شد: `/health/live` برابر 200؛ `/health/ready` برابر 503؛ attestation محیط Testing موفق. `node tests/security-runner/run.mjs --no-db`: ۳ موفق، صفر ناموفق، ۴ اجرا‌نشده (Identity، CAPTCHA/moderation، MFA، CMS/newsletter).
+- اجرای Next.js Production با `API_BASE_URL=http://127.0.0.1:5191` از ابزار اجرا توسط policy با `blocked by policy` رد شد. محدودیت ابزار دور زده نشد؛ مسیر Web→BFF→API و صفحهٔ عمومی پرشده/احراز هویت‌شده روی stack واقعی تأیید نشده است. تست‌های HTTP وب fixture-based هستند.
+- هیچ اتصال به DB موجود یا production انجام نشد. CI هنوز اجرا نشده؛ فقط پس از push/PR اجرا می‌شود و شواهد محلی نیست.
+
+## وضعیت F0
+
+F0 با شواهد محلی/DB-independent ثبت شد؛ runtime کامل به دلیل pull نشدن image رسمی PostgreSQL 17 و policy در اجرای Next.js با `API_BASE_URL` محلی **Blocked** است. هیچ F1 یا feature جدیدی آغاز نشده است. شرط تکمیل release baseline (DB واقعی + مسیر Web→BFF→API→DB + جریان authenticated) باز می‌ماند.
+
+---
 # وضعیت اجرای وب‌سایت شخصی
 
 ## ادامهٔ مرحلهٔ ۲ — ۲۰۲۶-۱۱-۲۹

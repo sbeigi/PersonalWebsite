@@ -1,0 +1,61 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+        working-directory: apps/web
+      - run: npm run build
+        working-directory: apps/web
+      - run: npm run lint
+        working-directory: apps/web
+      - run: npm run typecheck
+        working-directory: apps/web
+      - run: npm test
+        working-directory: apps/web
+      - run: npm run test:regression
+        working-directory: apps/web
+
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: personalbranding_test
+          POSTGRES_USER: personalbranding
+          POSTGRES_PASSWORD: local-only-test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U personalbranding -d personalbranding_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore apps/api/PersonalBranding.Api.csproj
+      - run: dotnet build apps/api/PersonalBranding.Api.csproj --no-restore
+      - run: dotnet run --project tests/PostgresSmoke/PostgresSmoke.csproj
+        env:
+          TEST_DATABASE_CONNECTION: Host=127.0.0.1;Port=5432;Database=personalbranding_test;Username=personalbranding;Password=local-only-test;Pooling=false
+      - run: dotnet run --project tests/EmailAdapterSmoke/EmailAdapterSmoke.csproj
+      - run: dotnet run --project tests/MediaStorageSmoke/MediaStorageSmoke.csproj
+      - run: node --test tests/security-runner/safety.test.mjs

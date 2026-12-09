@@ -1,0 +1,50 @@
+# .NET build and test output
+**/bin/
+**/obj/
+TestResults/
+**/TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
+# Node.js and Next.js
+**/node_modules/
+**/.next/
+**/out/
+**/coverage/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.sample
+*.local
+*.user
+*.suo
+*.pfx
+*.pem
+*.key
+
+# IDE and OS caches
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.vs/
+*.swp
+*.swn
+Thumbs.db
+Desktop.ini
+
+# Generated browser/test reports
+playwright-report/
+test-results/
+artifacts/
+*.log
