@@ -20,6 +20,8 @@ services:
     build: ./apps/api
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      Database__MigrateOnStartup: ${DATABASE_MIGRATE_ON_STARTUP:-false}
+      Security__AllowInsecureLoopbackCookies: ${ALLOW_INSECURE_LOOPBACK_COOKIES:-true}
       Security__DataProtectionKeysPath: /var/lib/personalbranding/dpkeys
       Media__StorageRoot: /var/lib/personalbranding/media
       Security__AllowInsecureTrustedProxyHttp: 'true'

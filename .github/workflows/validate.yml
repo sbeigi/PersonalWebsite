@@ -19,6 +19,8 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
         working-directory: apps/web
+      - run: npm audit --omit=dev
+        working-directory: apps/web
       - run: npm run build
         working-directory: apps/web
       - run: npm run lint
@@ -51,6 +53,15 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+        working-directory: apps/web
+      - run: npm audit --omit=dev
+        working-directory: apps/web
       - run: dotnet restore apps/api/PersonalBranding.Api.csproj
       - run: dotnet build apps/api/PersonalBranding.Api.csproj --no-restore
       - run: dotnet run --project tests/PostgresSmoke/PostgresSmoke.csproj
@@ -59,3 +70,52 @@ jobs:
       - run: dotnet run --project tests/EmailAdapterSmoke/EmailAdapterSmoke.csproj
       - run: dotnet run --project tests/MediaStorageSmoke/MediaStorageSmoke.csproj
       - run: node --test tests/security-runner/safety.test.mjs
+      - run: dotnet build tests/FullStackSmoke/FullStackSmoke.csproj
+      - name: Seed disposable integration fixtures
+        id: seed
+        run: |
+          fixture="$(dotnet run --no-build --project tests/FullStackSmoke/FullStackSmoke.csproj)"
+          echo "$fixture" | jq .
+          echo "username=$(echo "$fixture" | jq -r .username)" >> "$GITHUB_OUTPUT"
+          echo "slug=$(echo "$fixture" | jq -r .slug)" >> "$GITHUB_OUTPUT"
+          echo "title=$(echo "$fixture" | jq -r .title)" >> "$GITHUB_OUTPUT"
+        env:
+          TEST_DATABASE_CONNECTION: Host=127.0.0.1;Port=5432;Database=personalbranding_test;Username=personalbranding;Password=local-only-test;Pooling=false
+          FULLSTACK_TEST_PASSWORD: F0-Local-Only-Integration-Password-42!
+      - name: Start API and wait for database readiness
+        run: |
+          nohup env \
+            ASPNETCORE_ENVIRONMENT=Testing \
+            ASPNETCORE_URLS=http://127.0.0.1:5187 \
+            ConnectionStrings__Database='Host=127.0.0.1;Port=5432;Database=personalbranding_test;Username=personalbranding;Password=local-only-test;Pooling=false' \
+            Database__MigrateOnStartup=true \
+            Security__AllowInsecureLoopbackCookies=true \
+            Security__AllowedOrigins__0=http://127.0.0.1:3187 \
+            Notifications__EnableRealEmailDelivery=false \
+            Notifications__EnableLocalTestSink=false \
+            Captcha__EnableTestVerifier=false \
+            dotnet apps/api/bin/Debug/net10.0/PersonalBranding.Api.dll >/tmp/personalwebsite-api.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:5187/health/ready >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/personalwebsite-api.log
+          exit 1
+      - run: npm run build
+        working-directory: apps/web
+      - name: Start Next.js and run full-stack checks
+        env:
+          API_BASE_URL: http://127.0.0.1:5187
+          FULLSTACK_TEST_PASSWORD: F0-Local-Only-Integration-Password-42!
+          FULLSTACK_WEB_BASE_URL: http://127.0.0.1:3187
+          FULLSTACK_API_BASE_URL: http://127.0.0.1:5187
+          FULLSTACK_TEST_USERNAME: ${{ steps.seed.outputs.username }}
+          FULLSTACK_TEST_SLUG: ${{ steps.seed.outputs.slug }}
+          FULLSTACK_TEST_TITLE: ${{ steps.seed.outputs.title }}
+        run: |
+          nohup env API_BASE_URL="$API_BASE_URL" npm run start -- --hostname 127.0.0.1 --port 3187 >/tmp/personalwebsite-web.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:3187/en >/dev/null; then break; fi
+            sleep 1
+          done
+          node tests/full-stack-integration.mjs || { cat /tmp/personalwebsite-web.log; cat /tmp/personalwebsite-api.log; exit 1; }

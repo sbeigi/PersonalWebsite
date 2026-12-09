@@ -156,10 +156,12 @@ app.UseAuthorization();
 app.Use(async (ctx, next) =>
 {
     var remoteIp = ctx.Connection.RemoteIpAddress;
-    var loopbackClient = remoteIp is not null && System.Net.IPAddress.IsLoopback(remoteIp) && (ctx.Request.Host.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || System.Net.IPAddress.TryParse(ctx.Request.Host.Host, out var hostIp) && System.Net.IPAddress.IsLoopback(hostIp));
+    var normalizedRemoteIp = remoteIp?.IsIPv4MappedToIPv6 == true ? remoteIp.MapToIPv4() : remoteIp;
+    var loopbackClient = normalizedRemoteIp is not null && System.Net.IPAddress.IsLoopback(normalizedRemoteIp) && (ctx.Request.Host.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || System.Net.IPAddress.TryParse(ctx.Request.Host.Host, out var hostIp) && System.Net.IPAddress.IsLoopback(hostIp));
     var permitsLoopbackHttp = (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing")) && builder.Configuration.GetValue<bool>("Security:AllowInsecureLoopbackCookies");
-    var trustedPrivateProxy = allowInsecureTrustedProxyHttp && remoteIp is not null && ctx.Request.Path.StartsWithSegments("/api/v1") && trustedProxyHosts.Contains(ctx.Request.Host.Value, StringComparer.OrdinalIgnoreCase) && trustedProxyAddresses.Any(x => System.Net.IPAddress.TryParse(x, out var trustedIp) && trustedIp.Equals(remoteIp));
-    if (!ctx.Request.IsHttps && (builder.Environment.IsProduction() || builder.Environment.IsEnvironment("Testing") && !(permitsLoopbackHttp && loopbackClient) || builder.Environment.IsDevelopment() && !loopbackClient && !trustedPrivateProxy))
+    var developmentHealthProbe = builder.Environment.IsDevelopment() && (ctx.Request.Path.StartsWithSegments("/health/live") || ctx.Request.Path.StartsWithSegments("/health/ready"));
+    var trustedPrivateProxy = allowInsecureTrustedProxyHttp && normalizedRemoteIp is not null && ctx.Request.Path.StartsWithSegments("/api/v1") && trustedProxyHosts.Contains(ctx.Request.Host.Value, StringComparer.OrdinalIgnoreCase) && trustedProxyAddresses.Any(x => System.Net.IPAddress.TryParse(x, out var trustedIp) && trustedIp.Equals(normalizedRemoteIp));
+    if (!ctx.Request.IsHttps && (builder.Environment.IsProduction() || builder.Environment.IsEnvironment("Testing") && !(permitsLoopbackHttp && loopbackClient) || builder.Environment.IsDevelopment() && !loopbackClient && !trustedPrivateProxy && !developmentHealthProbe))
     { ctx.Response.StatusCode = StatusCodes.Status400BadRequest; await ctx.Response.WriteAsJsonAsync(new { error = "insecure_transport_rejected" }); return; }
     if (ctx.Request.Path.StartsWithSegments("/api/v1") && ctx.Request.Headers.Origin.Count > 0)
     {
