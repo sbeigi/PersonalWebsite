@@ -17,7 +17,7 @@ namespace PersonalBranding.Api.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.0")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -123,6 +123,51 @@ namespace PersonalBranding.Api.Persistence.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("AspNetUserTokens", (string)null);
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.CareerEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ContentVariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Organization")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("Responsibilities")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<DateOnly?>("StartDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContentVariantId", "DisplayOrder")
+                        .IsUnique();
+
+                    b.ToTable("CareerEntry", t =>
+                        {
+                            t.HasCheckConstraint("CK_career_dates", "\"StartDate\" IS NULL OR \"EndDate\" IS NULL OR \"StartDate\" <= \"EndDate\"");
+
+                            t.HasCheckConstraint("CK_career_order", "\"DisplayOrder\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("PersonalBranding.Api.Content.ContentCategory", b =>
@@ -434,6 +479,277 @@ namespace PersonalBranding.Api.Persistence.Migrations
                     b.HasIndex("Locale", "Status", "PublishedAt");
 
                     b.ToTable("content_variants", (string)null);
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.CredentialEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ContentVariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("Organization")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<DateOnly?>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContentVariantId", "Kind", "DisplayOrder")
+                        .IsUnique();
+
+                    b.ToTable("CredentialEntry", t =>
+                        {
+                            t.HasCheckConstraint("CK_credential_dates", "\"StartDate\" IS NULL OR \"EndDate\" IS NULL OR \"StartDate\" <= \"EndDate\"");
+
+                            t.HasCheckConstraint("CK_credential_order", "\"DisplayOrder\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.HomeContent", b =>
+                {
+                    b.Property<Guid>("ContentVariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContactHref")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ContactLabel")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("HeroSubtitle")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("ProfileIntroduction")
+                        .HasMaxLength(10000)
+                        .HasColumnType("character varying(10000)");
+
+                    b.HasKey("ContentVariantId");
+
+                    b.ToTable("HomeContent");
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.HomeSection", b =>
+                {
+                    b.Property<Guid>("ContentVariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ImageAlt")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("MediaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Visible")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("ContentVariantId", "Kind");
+
+                    b.HasIndex("MediaId");
+
+                    b.HasIndex("ContentVariantId", "DisplayOrder")
+                        .IsUnique();
+
+                    b.ToTable("HomeSection", t =>
+                        {
+                            t.HasCheckConstraint("CK_home_section_order", "\"DisplayOrder\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ProfessionalLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ContentVariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContentVariantId", "DisplayOrder")
+                        .IsUnique();
+
+                    b.ToTable("ProfessionalLink", t =>
+                        {
+                            t.HasCheckConstraint("CK_professional_link_order", "\"DisplayOrder\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ProjectDetails", b =>
+                {
+                    b.Property<Guid>("ContentVariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Architecture")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<string>("ChallengesAndImplementation")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<string>("Constraints")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<string>("Context")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<string>("DecisionsAndTradeoffs")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<string>("LessonsLearned")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<string>("Problem")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<string>("Responsibilities")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<string>("Role")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<string>("TechnologyStack")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.Property<string>("VerifiedOutcomes")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)");
+
+                    b.HasKey("ContentVariantId");
+
+                    b.ToTable("ProjectDetails");
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ResourceDetails", b =>
+                {
+                    b.Property<Guid>("ContentVariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Attribution")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Format")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("ContentVariantId");
+
+                    b.ToTable("ResourceDetails");
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.SkillEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<Guid>("SkillGroupId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SkillGroupId", "DisplayOrder")
+                        .IsUnique();
+
+                    b.ToTable("SkillEntry", t =>
+                        {
+                            t.HasCheckConstraint("CK_skill_order", "\"DisplayOrder\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.SkillGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ContentVariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContentVariantId", "DisplayOrder")
+                        .IsUnique();
+
+                    b.ToTable("SkillGroup", t =>
+                        {
+                            t.HasCheckConstraint("CK_skill_group_order", "\"DisplayOrder\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("PersonalBranding.Api.Features.AuditRecord", b =>
@@ -1014,6 +1330,15 @@ namespace PersonalBranding.Api.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("PersonalBranding.Api.Content.CareerEntry", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentVariant", null)
+                        .WithMany()
+                        .HasForeignKey("ContentVariantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("PersonalBranding.Api.Content.ContentCategoryTranslation", b =>
                 {
                     b.HasOne("PersonalBranding.Api.Content.ContentCategory", null)
@@ -1107,6 +1432,83 @@ namespace PersonalBranding.Api.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("ContentItem");
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.CredentialEntry", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentVariant", null)
+                        .WithMany()
+                        .HasForeignKey("ContentVariantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.HomeContent", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentVariant", null)
+                        .WithOne()
+                        .HasForeignKey("PersonalBranding.Api.Content.HomeContent", "ContentVariantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.HomeSection", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentVariant", null)
+                        .WithMany()
+                        .HasForeignKey("ContentVariantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PersonalBranding.Api.Features.MediaAsset", null)
+                        .WithMany()
+                        .HasForeignKey("MediaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ProfessionalLink", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentVariant", null)
+                        .WithMany()
+                        .HasForeignKey("ContentVariantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ProjectDetails", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentVariant", null)
+                        .WithOne()
+                        .HasForeignKey("PersonalBranding.Api.Content.ProjectDetails", "ContentVariantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ResourceDetails", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentVariant", null)
+                        .WithOne()
+                        .HasForeignKey("PersonalBranding.Api.Content.ResourceDetails", "ContentVariantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.SkillEntry", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.SkillGroup", null)
+                        .WithMany()
+                        .HasForeignKey("SkillGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.SkillGroup", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentVariant", null)
+                        .WithMany()
+                        .HasForeignKey("ContentVariantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PersonalBranding.Api.Features.MediaAsset", b =>

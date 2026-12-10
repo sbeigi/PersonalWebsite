@@ -1,3 +1,9 @@
+## F1.1B structured persistence (not an HTTP contract)
+
+HomeContent, HomeSection, ProjectDetails, ResourceDetails, CareerEntry, SkillGroup/SkillEntry, CredentialEntry and ProfessionalLink are owned by individual content variants and cascade with that variant. Each locale has independently editable records and ordering. Stable identity, taxonomy, related items and existing featured configuration stay shared or variant-scoped as described below. Existing variant title, summary, body, hero actions, cover and alt provide the corresponding home and biography fields; resource versions and license remain on MediaAsset. Home sections use fixed types and can reference existing media with localized alt; no production content is seeded.
+
+F1.2 must enforce allowed content kinds and locale, supported enum values, safe links, verified claims, public media visibility and publication isolation, and bump the variant concurrency token atomically on every structured mutation. Shared changes require concurrency and publication handling across locales. Revision snapshots and restoration must include all structured children and relationships, with a compatibility policy for older revisions; none of those behaviors is implemented by this persistence checkpoint.
+
 ## F1.1A persistence boundary (F1.2 contract work pending)
 
 Category, tag and series identities, their assignment to content, series order, and directed related-content links belong to the shared content item. Category, tag and series names have separate locale rows. Author attribution, cover media and ordered references belong to the localized variant, alongside its existing slug, publication state and timestamps. Attribution is editorial data and must be verified before publication; storage does not verify a name. Existing owner identity remains separate from authorship.

@@ -22,7 +22,7 @@ var comment = new Comment { ContentItemId = id, Locale = "en", AuthorId = owner,
 var media = new MediaAsset { StorageKey = "fixture-key", OriginalFilename = "fixture.pdf", ContentType = "application/pdf", Sha256 = new string('a', 64), Title = "Fixture media", License = "Fixture", Visibility = "Draft", UploadedBy = owner, ResourceContentVariantId = variant, VersionNumber = 1, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
 var revision = new ContentRevision { ContentVariantId = variant, Version = version, SnapshotJson = "{}", CreatedAt = DateTimeOffset.UtcNow };
 db.AddRange(comment, media, revision); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
-await db.Database.MigrateAsync();
+await db.GetService<IMigrator>().MigrateAsync("20261210130848_ContentDomainModel");
 var preserved = await db.ContentVariants.AsNoTracking().SingleAsync(x => x.Id == variant);
 if (preserved.ContentItemId != id || preserved.Version != version || preserved.Body != "Original" || preserved.Status != PublicationStatus.Published || preserved.Slug != "fixture") throw new Exception("F0 fixture was not preserved.");
 if (!await db.Comments.AnyAsync(x => x.Id == comment.Id && x.ContentItemId == id) || !await db.MediaAssets.AnyAsync(x => x.Id == media.Id && x.ResourceContentVariantId == variant && x.VersionNumber == 1) || !await db.ContentRevisions.AnyAsync(x => x.Id == revision.Id && x.ContentVariantId == variant)) throw new Exception("F0 related fixtures were not preserved.");
@@ -33,6 +33,8 @@ var item = await db.ContentItems.SingleAsync(x => x.Id == id); item.CategoryId =
 var second = new ContentItem { Kind = ContentKind.Project, OwnerId = owner, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow }; db.Add(second); await db.SaveChangesAsync();
 var editedVariant = await db.ContentVariants.SingleAsync(x => x.Id == variant); editedVariant.CoverMediaId = media.Id; editedVariant.AuthorName = "Fixture author";
 db.Add(new ContentRelation { SourceContentItemId = id, TargetContentItemId = second.Id, DisplayOrder = 1 }); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+await db.Database.MigrateAsync();
+if (!await db.Comments.AnyAsync(x => x.Id == comment.Id && x.ContentItemId == id) || !await db.MediaAssets.AnyAsync(x => x.Id == media.Id && x.ResourceContentVariantId == variant && x.VersionNumber == 1) || !await db.ContentRevisions.AnyAsync(x => x.Id == revision.Id && x.ContentVariantId == variant) || !await db.ContentItems.AnyAsync(x => x.Id == id && x.CategoryId == category.Id && x.SeriesId == series.Id && x.SeriesOrder == 1) || !await db.ContentVariants.AnyAsync(x => x.Id == variant && x.Version == version && x.Slug == "fixture" && x.Body == "Original")) throw new Exception("F0 or F1.1A fixtures were not preserved through F1.1B.");
 if (!await db.ContentVariants.AnyAsync(x => x.Id == variant && x.CoverMediaId == media.Id && x.AuthorName == "Fixture author") || !await db.Set<ContentRelation>().AnyAsync(x => x.SourceContentItemId == id && x.TargetContentItemId == second.Id)) throw new Exception("Cover or relation was not persisted.");
 if (await db.Set<ContentItemTag>().CountAsync() != 1 || await db.Set<ContentReference>().CountAsync() != 1 || await db.Set<ContentCategoryTranslation>().CountAsync() != 2) throw new Exception("Related records were not persisted.");
 async Task Reject(string sql, string expected)
@@ -44,4 +46,16 @@ await Reject($"INSERT INTO \"ContentItemTag\" (\"ContentItemId\", \"TagId\") VAL
 await Reject($"INSERT INTO \"ContentRelation\" (\"SourceContentItemId\", \"TargetContentItemId\", \"DisplayOrder\") VALUES ('{id}', '{id}', 0)", PostgresErrorCodes.CheckViolation);
 await Reject($"UPDATE content_items SET \"CategoryId\" = '{Guid.NewGuid()}' WHERE \"Id\" = '{id}'", PostgresErrorCodes.ForeignKeyViolation);
 await Reject($"UPDATE content_items SET \"SeriesOrder\" = NULL WHERE \"Id\" = '{id}'", PostgresErrorCodes.CheckViolation);
-Console.WriteLine("PASS: F0 content, comment, resource media and revision fixtures preserved; taxonomy, series, tag, reference, cover and relation persisted; four invalid writes rejected.");
+var fa = new ContentVariant { ContentItemId = id, Locale = "fa", Slug = "fixture-fa", Title = "FA", Body = "FA body", UpdatedAt = DateTimeOffset.UtcNow };
+db.Add(fa); await db.SaveChangesAsync();
+var skillGroup = new SkillGroup { ContentVariantId = fa.Id, Name = "Group", DisplayOrder = 0 };
+db.AddRange(new HomeContent { ContentVariantId = fa.Id, HeroSubtitle = "Localized" }, new HomeSection { ContentVariantId = fa.Id, Kind = HomeSectionKind.Hero, DisplayOrder = 0, MediaId = media.Id, ImageAlt = "Alt" }, new ProjectDetails { ContentVariantId = variant, Problem = "Problem" }, new ResourceDetails { ContentVariantId = fa.Id, Format = "PDF", Attribution = "Author" }, new CareerEntry { ContentVariantId = fa.Id, Organization = "Org", Role = "Role", DisplayOrder = 0 }, skillGroup, new CredentialEntry { ContentVariantId = fa.Id, Kind = CredentialKind.Education, Title = "Course", DisplayOrder = 0 }, new ProfessionalLink { ContentVariantId = fa.Id, Label = "Link", Url = "https://example.test/", DisplayOrder = 0 });
+await db.SaveChangesAsync(); db.Add(new SkillEntry { SkillGroupId = skillGroup.Id, Name = "Skill", DisplayOrder = 0 }); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+if (!await db.Set<HomeContent>().AnyAsync(x => x.ContentVariantId == fa.Id && x.HeroSubtitle == "Localized") || await db.Set<HomeContent>().AnyAsync(x => x.ContentVariantId == variant) || !await db.Set<ProjectDetails>().AnyAsync(x => x.ContentVariantId == variant && x.Problem == "Problem") || !await db.Set<SkillEntry>().AnyAsync(x => x.SkillGroupId == skillGroup.Id)) throw new Exception("Structured localized content was not persisted independently.");
+await Reject($"INSERT INTO \"HomeSection\" (\"ContentVariantId\", \"Kind\", \"Visible\", \"DisplayOrder\") VALUES ('{fa.Id}', 'Hero', true, 1)", PostgresErrorCodes.UniqueViolation);
+await Reject($"INSERT INTO \"HomeSection\" (\"ContentVariantId\", \"Kind\", \"Visible\", \"DisplayOrder\") VALUES ('{fa.Id}', 'Contact', true, -1)", PostgresErrorCodes.CheckViolation);
+await Reject($"INSERT INTO \"SkillEntry\" (\"Id\", \"SkillGroupId\", \"DisplayOrder\", \"Name\") VALUES ('{Guid.NewGuid()}', '{Guid.NewGuid()}', 0, 'Invalid')", PostgresErrorCodes.ForeignKeyViolation);
+await Reject($"DELETE FROM \"MediaAssets\" WHERE \"Id\" = '{media.Id}'", PostgresErrorCodes.ForeignKeyViolation);
+await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM content_variants WHERE "Id" = {fa.Id}""");
+if (await db.Set<HomeContent>().AnyAsync(x => x.ContentVariantId == fa.Id) || await db.Set<HomeSection>().AnyAsync(x => x.ContentVariantId == fa.Id) || await db.Set<SkillEntry>().AnyAsync(x => x.SkillGroupId == skillGroup.Id)) throw new Exception("Variant cascade did not remove structured content.");
+Console.WriteLine("PASS: F0 and F1.1A upgrade fixtures preserved; structured localized content, constraints, restrict and cascade checked.");
