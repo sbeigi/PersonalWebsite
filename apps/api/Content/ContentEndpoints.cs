@@ -11,6 +11,7 @@ namespace PersonalBranding.Api.Content;
 
 public sealed record ContentWriteRequest(string Kind, string Locale, string Slug, string Status, string Title, string? Summary, string Body, string? SeoTitle, string? SeoDescription, string? ImageAltText, bool IsFeatured, int? FeaturedOrder, string? HeroPrimaryActionLabel, string? HeroPrimaryActionHref, string? HeroSecondaryActionLabel, string? HeroSecondaryActionHref);
 public sealed record PreviewTokenPayload(Guid ContentId, string Locale, long ExpiresAtUnix);
+public sealed record SharedMetadataRequest(Guid? CategoryId, Guid? SeriesId, int? SeriesOrder, Guid[]? TagIds, Guid[]? RelatedContentIds);
 internal sealed record RevisionSnapshot(string? Locale, string? Slug, string? Title, string? Summary, string? Body, string? SeoTitle, string? SeoDescription, string? ImageAltText, bool IsFeatured, int? FeaturedOrder, string? HeroPrimaryActionLabel, string? HeroPrimaryActionHref, string? HeroSecondaryActionLabel, string? HeroSecondaryActionHref);
 public static class ContentEndpoints
 {
@@ -30,6 +31,7 @@ public static class ContentEndpoints
         api.MapPost("/content/{id:guid}/{locale}/revisions/{revisionId:guid}/restore", RestoreRevision).RequireAuthorization("AdminMfa").RequireRateLimiting("write");
         api.MapPost("/content/{id:guid}/{locale}/preview-token", CreatePreviewToken).RequireAuthorization("AdminMfa");
         api.MapPost("/content", Create).RequireAuthorization("AdminMfa").RequireRateLimiting("write");
+        api.MapPut("/content/{id:guid}/shared", UpdateShared).RequireAuthorization("AdminMfa").RequireRateLimiting("write");
         api.MapPut("/content/{id:guid}/{locale}", Update).RequireAuthorization("AdminMfa").RequireRateLimiting("write");
         api.MapPost("/content/{id:guid}/{locale}/publish", Publish).RequireAuthorization("AdminMfa");
         api.MapPost("/content/{id:guid}/{locale}/unpublish", Unpublish).RequireAuthorization("AdminMfa");
@@ -105,6 +107,36 @@ public static class ContentEndpoints
         db.AuditRecords.Add(Audit(p, "content.update", id, row.UpdatedAt));
         try { await db.SaveChangesAsync(ct); } catch (DbUpdateConcurrencyException) { return Results.Conflict(new { error = "version_conflict" }); } catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return Results.Conflict(new { error = "slug_already_exists" }); }
         return Results.Ok(new { id, locale, version = row.Version, isFeatured = row.IsFeatured, featuredOrder = row.FeaturedOrder, imageAltText = row.ImageAltText, heroPrimaryActionLabel = row.HeroPrimaryActionLabel, heroPrimaryActionHref = row.HeroPrimaryActionHref, heroSecondaryActionLabel = row.HeroSecondaryActionLabel, heroSecondaryActionHref = row.HeroSecondaryActionHref });
+    }
+    private static async Task<IResult> UpdateShared(Guid id, SharedMetadataRequest req, [FromHeader(Name = "If-Match")] string? ifMatch, ClaimsPrincipal p, AppDbContext db, CancellationToken ct)
+    {
+        if (!Guid.TryParse(ifMatch?.Trim('"'), out var expected) || expected == Guid.Empty) return Results.StatusCode(428);
+        if (req.TagIds is null || req.RelatedContentIds is null || req.TagIds.Length > 50 || req.RelatedContentIds.Length > 50 || req.TagIds.Distinct().Count() != req.TagIds.Length || req.RelatedContentIds.Distinct().Count() != req.RelatedContentIds.Length || req.RelatedContentIds.Contains(id) || (req.SeriesId is null) != (req.SeriesOrder is null) || (req.SeriesOrder is not null && req.SeriesOrder is < 1 or > 10000))
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["request"] = ["Invalid metadata, duplicate references or invalid series order."] });
+        var item = await db.ContentItems.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (item is null) return Results.NotFound();
+        if (item.Version != expected) return Results.Conflict(new { error = "version_conflict", currentVersion = item.Version });
+        if (await db.ContentVariants.AnyAsync(x => x.ContentItemId == id && x.Status == PublicationStatus.Published, ct)) return Results.Conflict(new { error = "published_variants_exist" });
+        if (req.SeriesId is not null && item.Kind != ContentKind.Article) return Results.ValidationProblem(new Dictionary<string, string[]> { ["seriesId"] = ["Series is only supported for articles."] });
+        if ((req.CategoryId is not null && !await db.Set<ContentCategory>().AnyAsync(x => x.Id == req.CategoryId, ct)) || (req.SeriesId is not null && !await db.Set<ContentSeries>().AnyAsync(x => x.Id == req.SeriesId, ct)) || await db.Set<ContentTag>().CountAsync(x => req.TagIds.Contains(x.Id), ct) != req.TagIds.Length || await db.ContentItems.CountAsync(x => req.RelatedContentIds.Contains(x.Id), ct) != req.RelatedContentIds.Length)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["request"] = ["One or more references do not exist."] });
+        if (req.SeriesId is not null && await db.ContentItems.AnyAsync(x => x.Id != id && x.SeriesId == req.SeriesId && x.SeriesOrder == req.SeriesOrder, ct)) return Results.Conflict(new { error = "series_order_conflict" });
+        var oldTags = await db.Set<ContentItemTag>().Where(x => x.ContentItemId == id).ToListAsync(ct);
+        var oldRelations = await db.Set<ContentRelation>().Where(x => x.SourceContentItemId == id).ToListAsync(ct);
+        db.RemoveRange(oldTags.Where(x => !req.TagIds.Contains(x.TagId)));
+        foreach (var tag in req.TagIds.Where(tag => oldTags.All(x => x.TagId != tag))) db.Add(new ContentItemTag { ContentItemId = id, TagId = tag });
+        db.RemoveRange(oldRelations.Where(x => !req.RelatedContentIds.Contains(x.TargetContentItemId)));
+        for (var i = 0; i < req.RelatedContentIds.Length; i++) { var target = req.RelatedContentIds[i]; var existing = oldRelations.Find(x => x.TargetContentItemId == target); if (existing is null) db.Add(new ContentRelation { SourceContentItemId = id, TargetContentItemId = target, DisplayOrder = i }); else existing.DisplayOrder = i; }
+        item.CategoryId = req.CategoryId; item.SeriesId = req.SeriesId; item.SeriesOrder = req.SeriesOrder;
+        var now = DateTimeOffset.UtcNow; Touch(item, now);
+        var reviews = await db.ContentVariants.Where(x => x.ContentItemId == id && x.Status == PublicationStatus.Review).ToListAsync(ct);
+        foreach (var row in reviews) { row.Status = PublicationStatus.Draft; row.Version = Guid.NewGuid(); row.UpdatedAt = now; db.ContentRevisions.Add(Revision(row, p, now)); }
+        db.AuditRecords.Add(Audit(p, "content.shared.update", id, now));
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { return Results.Conflict(new { error = "version_conflict" }); }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }) { return Results.Conflict(new { error = "assignment_conflict" }); }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation }) { return Results.Conflict(new { error = "reference_changed" }); }
+        return Results.Ok(new { id, sharedVersion = item.Version });
     }
     private static async Task<IResult> Publish(Guid id, string locale, [FromHeader(Name = "If-Match")] string? ifMatch, ClaimsPrincipal p, AppDbContext db, CancellationToken ct)
     {

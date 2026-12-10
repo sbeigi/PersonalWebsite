@@ -131,6 +131,8 @@ jobs:
           SECURITY_TEST_BASE_URL: http://127.0.0.1:5187/
           SECURITY_TEST_MFA_ADMIN_USERNAME: cms-test-admin
           SECURITY_TEST_MFA_ADMIN_PASSWORD: F0-Local-Only-Integration-Password-42!
+          FULLSTACK_TEST_USERNAME: ${{ steps.seed.outputs.username }}
+          FULLSTACK_TEST_PASSWORD: F0-Local-Only-Integration-Password-42!
       - run: npm run build
         working-directory: apps/web
       - name: Start Next.js and run full-stack checks
