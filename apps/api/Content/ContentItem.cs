@@ -24,6 +24,7 @@ public sealed class ContentItem
     public ContentKind Kind { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+    public Guid Version { get; set; } = Guid.NewGuid();
     public Guid? CategoryId { get; set; }
     public Guid? SeriesId { get; set; }
     public int? SeriesOrder { get; set; }

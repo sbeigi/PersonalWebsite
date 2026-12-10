@@ -108,6 +108,9 @@ jobs:
             ASPNETCORE_URLS=http://127.0.0.1:5187 \
             ConnectionStrings__Database='Host=127.0.0.1;Port=5432;Database=personalbranding_test;Username=personalbranding;Password=local-only-test;Pooling=false' \
             Database__MigrateOnStartup=true \
+            BootstrapAdmin__Username='cms-test-admin' \
+            BootstrapAdmin__Email='cms-test-admin@example.test' \
+            BootstrapAdmin__Password='F0-Local-Only-Integration-Password-42!' \
             Security__AllowInsecureLoopbackCookies=true \
             Security__AllowedOrigins__0=http://127.0.0.1:3187 \
             Notifications__EnableRealEmailDelivery=false \
@@ -120,6 +123,14 @@ jobs:
           done
           cat /tmp/personalwebsite-api.log
           exit 1
+      - name: Test aggregate API with MFA
+        run: node tests/content-aggregate-api.mjs
+        env:
+          SECURITY_TEST_MODE: '1'
+          SECURITY_TEST_ENVIRONMENT: Testing
+          SECURITY_TEST_BASE_URL: http://127.0.0.1:5187/
+          SECURITY_TEST_MFA_ADMIN_USERNAME: cms-test-admin
+          SECURITY_TEST_MFA_ADMIN_PASSWORD: F0-Local-Only-Integration-Password-42!
       - run: npm run build
         working-directory: apps/web
       - name: Start Next.js and run full-stack checks

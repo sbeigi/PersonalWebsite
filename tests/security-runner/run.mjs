@@ -84,6 +84,10 @@ async function runContentWorkflow(baseUrl, jar, csrf) {
   let enVersion = create.body?.version;
   if (!contentId || !enVersion) throw new Error("Content create response omitted id/version.");
 
+  const mismatch = await apiRequest(baseUrl, `api/v1/content/${contentId}/en`, { jar, method: "PUT", headers: { "X-CSRF-TOKEN": csrf, "If-Match": `"${enVersion}"` }, json: { ...contentRequest("en", enSlug, "Draft"), kind: "Project" } });
+  requireStatus(mismatch, [400], "reject content kind mismatch on edit");
+  if (mismatch.body?.error !== "content_kind_mismatch") throw new Error("Content kind mismatch was not identified.");
+
   const translation = await apiRequest(baseUrl, `api/v1/content/${contentId}/fa`, { jar, method: "POST", headers: { "X-CSRF-TOKEN": csrf }, json: contentRequest("fa", faSlug, "Draft") });
   requireStatus(translation, [201], "create independent fa translation");
   let faVersion = translation.body?.version;

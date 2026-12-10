@@ -71,6 +71,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
         item.Property(x => x.OwnerId).IsRequired();
         item.Property(x => x.CreatedAt).IsRequired();
         item.Property(x => x.UpdatedAt).IsRequired();
+        item.Property(x => x.Version).IsConcurrencyToken().IsRequired();
         item.HasOne<ContentCategory>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
         item.HasOne<ContentSeries>().WithMany().HasForeignKey(x => x.SeriesId).OnDelete(DeleteBehavior.Restrict);
         item.HasIndex(x => new { x.SeriesId, x.SeriesOrder }).IsUnique().HasFilter("\"SeriesId\" IS NOT NULL AND \"SeriesOrder\" IS NOT NULL");
