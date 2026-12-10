@@ -6,13 +6,26 @@ using PersonalBranding.Api.Identity;
 using PersonalBranding.Api.Infrastructure;
 
 var connectionString = Environment.GetEnvironmentVariable("TEST_DATABASE_CONNECTION");
-if (string.IsNullOrWhiteSpace(connectionString))
+var databaseSafetyError = FullStackTargetSafety.ValidateDatabaseTarget(
+    connectionString,
+    Environment.GetEnvironmentVariable("FULLSTACK_TEST_MODE"),
+    Environment.GetEnvironmentVariable("FULLSTACK_TEST_APPROVED_REMOTE_HOST"),
+    Environment.GetEnvironmentVariable("FULLSTACK_TEST_REMOTE_HOST_APPROVAL"));
+if (databaseSafetyError is not null)
 {
-    Console.Error.WriteLine("Set TEST_DATABASE_CONNECTION to the disposable PostgreSQL 17 integration database.");
+    Console.Error.WriteLine($"Refusing integration target: {databaseSafetyError}");
     return 2;
 }
 
-var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).Options;
+if (args.Contains("--validate-only", StringComparer.Ordinal))
+{
+    Console.WriteLine("PASS: integration database target is explicitly authorized.");
+    return 0;
+}
+
+var safeConnectionString = connectionString!;
+
+var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(safeConnectionString).Options;
 await using var db = new AppDbContext(options);
 if (!await db.Database.CanConnectAsync())
 {

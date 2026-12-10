@@ -1,6 +1,40 @@
 # Local test harness
 
-This folder documents checks that can run against local services. The API now includes auth, content, admin and discussion routes; no actual PostgreSQL-backed journey has been run yet. A successful runner self-test is not evidence that an API route passed.
+## Full-stack smoke target safety (F0-R2)
+
+`FullStackSmoke` refuses to access PostgreSQL unless `FULLSTACK_TEST_MODE=1` is set and `TEST_DATABASE_CONNECTION` targets the exact disposable database name `personalbranding_test`. Connections must disable pooling. Loopback hosts (`localhost`, `127.0.0.1`, `::1`) are accepted. For an isolated non-loopback test host, set `FULLSTACK_TEST_APPROVED_REMOTE_HOST` to the exact host and `FULLSTACK_TEST_REMOTE_HOST_APPROVAL=I_APPROVE_THIS_ISOLATED_TEST_DATABASE_HOST`; never use this for production or shared databases. Multi-host connection strings and all other database names are rejected before creating a DbContext or opening a connection.
+
+The HTTP integration runner also requires `FULLSTACK_TEST_MODE=1` and an exact comma-separated `FULLSTACK_TEST_ALLOWED_ORIGINS` allowlist. It accepts only loopback HTTP origins with no credentials, paths, query strings, or fragments. The CI allowlist is `http://127.0.0.1:3187,http://127.0.0.1:5187`.
+
+For local use, create a **new disposable** `personalbranding_test` database in the isolated PostgreSQL 17 test instance documented below (port 55432). Do not use Compose's development `personalbranding` database or any existing database. From PowerShell at the repository root:
+
+```powershell
+dotnet build tests/FullStackSmoke/FullStackSmoke.csproj
+node --test tests/full-stack-smoke-safety.test.mjs tests/full-stack-target-safety.test.mjs
+$env:FULLSTACK_TEST_MODE = '1'
+$env:TEST_DATABASE_CONNECTION = 'Host=127.0.0.1;Port=55432;Database=personalbranding_test;Username=personalbranding;Password=<local-test-password>;Pooling=false'
+dotnet run --no-build --project tests/FullStackSmoke/FullStackSmoke.csproj -- --validate-only
+```
+
+After the empty database is migrated with `PostgresSmoke`, run the seeder command above without `--validate-only`, capture its fixture JSON, and configure the API and Next.js integration runner against that same disposable database and the explicit loopback origin allowlist. Keep `FULLSTACK_TEST_MODE=1` set for the fixture seeder and HTTP runner. Never reuse this database for another environment.
+
+The safety regression tests include missing test-mode opt-in, production/development database names, pooling, multi-host and unapproved remote host rejection, plus HTTP runner endpoint authorization failures. They use no network database connection.
+
+For a complete local run, keep the same PostgreSQL 17 container and test database alive. After migrations pass, seed fixtures and capture the values in PowerShell:
+
+```powershell
+$env:FULLSTACK_TEST_PASSWORD = 'F0-Local-Only-Integration-Password-42!'
+$fixture = dotnet run --no-build --project tests/FullStackSmoke/FullStackSmoke.csproj | ConvertFrom-Json
+$env:FULLSTACK_TEST_USERNAME = $fixture.username
+$env:FULLSTACK_TEST_SLUG = $fixture.slug
+$env:FULLSTACK_TEST_TITLE = $fixture.title
+```
+
+In a separate API terminal, set the same loopback `TEST_DATABASE_CONNECTION`, `ASPNETCORE_ENVIRONMENT=Testing`, `ASPNETCORE_URLS=http://127.0.0.1:5187`, `Database__MigrateOnStartup=true`, `Security__AllowInsecureLoopbackCookies=true`, and `Security__AllowedOrigins__0=http://127.0.0.1:3187`, then run `dotnet run --project apps/api/PersonalBranding.Api.csproj`. In another terminal, set `API_BASE_URL=http://127.0.0.1:5187`, then run `npm --prefix apps/web run build` and `npm --prefix apps/web run start -- --hostname 127.0.0.1 --port 3187`.
+
+Back in the fixture terminal, set `FULLSTACK_TEST_MODE=1`, `FULLSTACK_TEST_ALLOWED_ORIGINS=http://127.0.0.1:3187,http://127.0.0.1:5187`, `FULLSTACK_WEB_BASE_URL=http://127.0.0.1:3187`, and `FULLSTACK_API_BASE_URL=http://127.0.0.1:5187`, then run `node tests/full-stack-integration.mjs` from the repository root. The command deliberately uses explicit loopback-only endpoints and never targets production.
+
+This folder documents checks that can run against local services. An F0-R run exercised a real disposable PostgreSQL → API → Next.js BFF journey; see `docs/EXECUTION_STATUS.md` for the dated evidence. A successful runner self-test alone is not evidence that an API route passed.
 
 ## PostgreSQL migration smoke (E1 foundation)
 

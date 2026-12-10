@@ -71,6 +71,8 @@ jobs:
       - run: dotnet run --project tests/MediaStorageSmoke/MediaStorageSmoke.csproj
       - run: node --test tests/security-runner/safety.test.mjs
       - run: dotnet build tests/FullStackSmoke/FullStackSmoke.csproj
+      - run: node --test tests/full-stack-target-safety.test.mjs
+      - run: node --test tests/full-stack-smoke-safety.test.mjs
       - name: Seed disposable integration fixtures
         id: seed
         run: |
@@ -81,6 +83,7 @@ jobs:
           echo "title=$(echo "$fixture" | jq -r .title)" >> "$GITHUB_OUTPUT"
         env:
           TEST_DATABASE_CONNECTION: Host=127.0.0.1;Port=5432;Database=personalbranding_test;Username=personalbranding;Password=local-only-test;Pooling=false
+          FULLSTACK_TEST_MODE: '1'
           FULLSTACK_TEST_PASSWORD: F0-Local-Only-Integration-Password-42!
       - name: Start API and wait for database readiness
         run: |
@@ -107,13 +110,15 @@ jobs:
         env:
           API_BASE_URL: http://127.0.0.1:5187
           FULLSTACK_TEST_PASSWORD: F0-Local-Only-Integration-Password-42!
+          FULLSTACK_TEST_MODE: '1'
+          FULLSTACK_TEST_ALLOWED_ORIGINS: http://127.0.0.1:3187,http://127.0.0.1:5187
           FULLSTACK_WEB_BASE_URL: http://127.0.0.1:3187
           FULLSTACK_API_BASE_URL: http://127.0.0.1:5187
           FULLSTACK_TEST_USERNAME: ${{ steps.seed.outputs.username }}
           FULLSTACK_TEST_SLUG: ${{ steps.seed.outputs.slug }}
           FULLSTACK_TEST_TITLE: ${{ steps.seed.outputs.title }}
         run: |
-          nohup env API_BASE_URL="$API_BASE_URL" npm run start -- --hostname 127.0.0.1 --port 3187 >/tmp/personalwebsite-web.log 2>&1 &
+          nohup env API_BASE_URL="$API_BASE_URL" npm --prefix apps/web run start -- --hostname 127.0.0.1 --port 3187 >/tmp/personalwebsite-web.log 2>&1 &
           for attempt in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:3187/en >/dev/null; then break; fi
             sleep 1

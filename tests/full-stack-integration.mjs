@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
+import { authorizeIntegrationEndpoints } from "./full-stack-target-safety.mjs";
 
 const webBase = (process.env.FULLSTACK_WEB_BASE_URL ?? "http://127.0.0.1:3187").replace(/\/$/, "");
 const apiBase = (process.env.FULLSTACK_API_BASE_URL ?? "http://127.0.0.1:5187").replace(/\/$/, "");
+authorizeIntegrationEndpoints({
+  testMode: process.env.FULLSTACK_TEST_MODE,
+  webBaseUrl: webBase,
+  apiBaseUrl: apiBase,
+  allowedOrigins: process.env.FULLSTACK_TEST_ALLOWED_ORIGINS
+});
 const username = process.env.FULLSTACK_TEST_USERNAME;
 const password = process.env.FULLSTACK_TEST_PASSWORD;
 const slug = process.env.FULLSTACK_TEST_SLUG;
