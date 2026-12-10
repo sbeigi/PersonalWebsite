@@ -74,5 +74,20 @@ if (!process.env.FULLSTACK_TEST_USERNAME || !process.env.FULLSTACK_TEST_PASSWORD
 const readerLogin = await apiRequest(base, "api/v1/auth/login", { jar: reader, method: "POST", headers: { "X-CSRF-TOKEN": readerCsrf.body.token }, json: { identifier: process.env.FULLSTACK_TEST_USERNAME, password: process.env.FULLSTACK_TEST_PASSWORD } }); requireStatus(readerLogin, [200], "reader login");
 const readerToken = await apiRequest(base, "api/v1/auth/csrf", { jar: reader }); requireStatus(readerToken, [200], "reader session CSRF");
 const readerDenied = await apiRequest(base, sharedPath, { jar: reader, method: "PUT", headers: { "X-CSRF-TOKEN": readerToken.body.token, "If-Match": `"${ready.body.sharedVersion}"` }, json: metadata }); requireStatus(readerDenied, [403], "reader shared mutation");
+async function taxonomyCrud(path) {
+  const names = [{ locale: "en", name: `Test ${randomUUID()}` }, { locale: "fa", name: `آزمایش ${randomUUID()}` }];
+  const createdTax = await post(`api/v1/admin/taxonomy/${path}`, token, { version: randomUUID(), names }); requireStatus(createdTax, [201], `${path} create`);
+  let tax = await apiRequest(base, `api/v1/admin/taxonomy/${path}/${createdTax.body.id}`, { jar }); requireStatus(tax, [200], `${path} detail`);
+  if (tax.body.names.length !== 2 || !tax.body.version) throw new Error(`${path} localization missing`);
+  const updatePath = `api/v1/admin/taxonomy/${path}/${createdTax.body.id}`;
+  const invalid = await apiRequest(base, updatePath, { jar, method: "PUT", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${tax.body.version}"` }, json: { version: tax.body.version, names: [{ locale: "xx", name: "bad" }] } }); requireStatus(invalid, [400], `${path} invalid locale`);
+  const missing = await apiRequest(base, updatePath, { jar, method: "PUT", headers: { "X-CSRF-TOKEN": token }, json: { version: tax.body.version, names } }); requireStatus(missing, [428], `${path} missing version`);
+  const update = await apiRequest(base, updatePath, { jar, method: "PUT", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${tax.body.version}"` }, json: { version: tax.body.version, names: [{ locale: "en", name: `Updated ${randomUUID()}` }] } }); requireStatus(update, [200], `${path} update`);
+  const stale = await apiRequest(base, updatePath, { jar, method: "DELETE", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${tax.body.version}"` } }); requireStatus(stale, [409], `${path} stale delete`);
+  await new Promise(resolve => setTimeout(resolve, 61_000));
+  const current = await apiRequest(base, updatePath, { jar }); requireStatus(current, [200], `${path} reread`);
+  const deleted = await apiRequest(base, updatePath, { jar, method: "DELETE", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${current.body.version}"` } }); requireStatus(deleted, [204], `${path} delete`);
+}
+await taxonomyCrud("categories"); await taxonomyCrud("tags"); await taxonomyCrud("series");
 console.log("PASS: real API MFA, immutable kind, aggregate token, stale and missing localized versions.");
 console.log("PASS: shared metadata publication isolation, invalidated review and unauthorized denial.");

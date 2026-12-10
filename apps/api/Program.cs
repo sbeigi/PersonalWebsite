@@ -191,6 +191,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 app.MapAuthEndpoints();
 app.MapRoleEndpoints();
 app.MapContentEndpoints();
+app.MapTaxonomyEndpoints();
 app.MapDiscussionEndpoints();
 app.MapLifecycleEndpoints();
 app.MapAnalyticsEndpoints();

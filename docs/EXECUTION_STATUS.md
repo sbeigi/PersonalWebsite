@@ -1,3 +1,9 @@
+# F1.2A.3c - taxonomy CRUD implementation - 2026-12-10
+
+Baseline `b28657e1bbeb8c2769e27070152fa71b2d6520b`, clean tree. CI run 48567127394 verified both jobs successful. Added focused `TaxonomyEndpoints.cs`, registered at startup: bounded list, detail, create, localized full replacement update and delete for category, tag and series. All mutations require AdminMfa, rate limiting, CSRF middleware and the existing EditorialLockFilter. Uses taxonomy concurrency Version. Published assignments block update; Review variants are drafted with aggregate/variant versions bumped and revision/audit records written atomically. Referenced identities cannot be deleted. No persistence redesign or migration.
+
+`dotnet build apps/api/PersonalBranding.Api.csproj --no-restore` and persistence test build exit 0. `ContentPersistenceSmoke` exit 0 on isolated PostgreSQL 17 (F0/F1 persistence and editorial lock tests). Fresh `PostgresSmoke` exit 0, 12 migrations. `node --check tests/content-aggregate-api.mjs`, security safety self-tests 4/4 and `git diff --check` passed. HTTP/MFA CRUD tests for all three types are in the existing CI test script, but have not run locally or on GitHub in this checkpoint. The script tests create/read/update/delete, locales, invalid locale, missing/stale versions; publication guards, referenced delete, review invalidation, races and atomic rollback are not yet covered by HTTP tests. No commit, push or deployment.
+
 # F1.2A.3c - partial, not complete - 2026-12-10
 
 Baseline `d92a1e4581c28c83f0bc0d5b2caf8bc090d36f24` and clean tree confirmed. GitHub Actions run 48565961141 was checked: both jobs completed successfully. Added application-managed EF concurrency tokens to taxonomy identities and migration `20261210142111_TaxonomyConcurrency`, initializing existing rows with gen_random_uuid(). Existing migration fixture was adjusted to insert F1.1A taxonomy rows using its actual old schema, then verify non-empty versions after upgrade.
