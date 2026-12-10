@@ -1,4 +1,10 @@
-﻿# API integration invariants
+## F1.1A persistence boundary (F1.2 contract work pending)
+
+Category, tag and series identities, their assignment to content, series order, and directed related-content links belong to the shared content item. Category, tag and series names have separate locale rows. Author attribution, cover media and ordered references belong to the localized variant, alongside its existing slug, publication state and timestamps. Attribution is editorial data and must be verified before publication; storage does not verify a name. Existing owner identity remains separate from authorship.
+
+No HTTP contract has been added for these fields. F1.2 must define validation, locale and publication filtering, safe external URLs, public-media visibility, concurrency for shared and localized changes, and revision snapshots/restoration including all new fields and relationships. Existing revisions do not contain the new model; older snapshots require an explicit compatibility policy. Shared fields can affect every locale, so edits must not leak unpublished material or bypass per-locale publication review.
+
+# API integration invariants
 
 These are implementation constraints, not claims of completed endpoints. `fa`, `en`, and `tr` are supported locale codes. Content has an opaque stable ID shared across its localized variants; each variant has its own slug and publication status. Public reads must return only published content in the requested locale. Draft preview requires authenticated, authorized, expiring access and must not enter public caches or metadata. Writes require authorization, validation, version/concurrency checking and an audit event; cache invalidation follows successful commits.
 

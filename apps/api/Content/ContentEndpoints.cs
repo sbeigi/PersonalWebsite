@@ -11,6 +11,7 @@ namespace PersonalBranding.Api.Content;
 
 public sealed record ContentWriteRequest(string Kind, string Locale, string Slug, string Status, string Title, string? Summary, string Body, string? SeoTitle, string? SeoDescription, string? ImageAltText, bool IsFeatured, int? FeaturedOrder, string? HeroPrimaryActionLabel, string? HeroPrimaryActionHref, string? HeroSecondaryActionLabel, string? HeroSecondaryActionHref);
 public sealed record PreviewTokenPayload(Guid ContentId, string Locale, long ExpiresAtUnix);
+internal sealed record RevisionSnapshot(string? Locale, string? Slug, string? Title, string? Summary, string? Body, string? SeoTitle, string? SeoDescription, string? ImageAltText, bool IsFeatured, int? FeaturedOrder, string? HeroPrimaryActionLabel, string? HeroPrimaryActionHref, string? HeroSecondaryActionLabel, string? HeroSecondaryActionHref);
 public static class ContentEndpoints
 {
     private static readonly string[] Locales = ["fa", "en", "tr"];
@@ -26,6 +27,7 @@ public static class ContentEndpoints
         api.MapGet("/content/{id:guid}/{locale}", AdminRead).RequireAuthorization("AdminMfa");
         api.MapPost("/content/{id:guid}/{locale}", CreateTranslation).RequireAuthorization("AdminMfa");
         api.MapGet("/content/{id:guid}/{locale}/revisions", Revisions).RequireAuthorization("AdminMfa");
+        api.MapPost("/content/{id:guid}/{locale}/revisions/{revisionId:guid}/restore", RestoreRevision).RequireAuthorization("AdminMfa").RequireRateLimiting("write");
         api.MapPost("/content/{id:guid}/{locale}/preview-token", CreatePreviewToken).RequireAuthorization("AdminMfa");
         api.MapPost("/content", Create).RequireAuthorization("AdminMfa").RequireRateLimiting("write");
         api.MapPut("/content/{id:guid}/{locale}", Update).RequireAuthorization("AdminMfa").RequireRateLimiting("write");
@@ -118,6 +120,26 @@ public static class ContentEndpoints
         ctx.Response.Headers.CacheControl = "no-store";
         var variant = await db.ContentVariants.AsNoTracking().FirstOrDefaultAsync(x => x.ContentItemId == id && x.Locale == locale, ct); if (variant is null) return Results.NotFound();
         return Results.Ok(await db.ContentRevisions.AsNoTracking().Where(x => x.ContentVariantId == variant.Id).OrderByDescending(x => x.CreatedAt).Take(100).Select(x => new { x.Id, x.Version, x.EditedBy, x.SnapshotJson, x.CreatedAt }).ToListAsync(ct));
+    }
+    private static async Task<IResult> RestoreRevision(Guid id, string locale, Guid revisionId, [FromHeader(Name = "If-Match")] string? ifMatch, ClaimsPrincipal p, AppDbContext db, CancellationToken ct)
+    {
+        if (!Guid.TryParse(ifMatch?.Trim('"'), out var expected)) return Results.StatusCode(428);
+        var row = await db.ContentVariants.Include(x => x.ContentItem).FirstOrDefaultAsync(x => x.ContentItemId == id && x.Locale == locale, ct);
+        if (row is null) return Results.NotFound();
+        if (row.Version != expected) return Results.Conflict(new { error = "version_conflict", currentVersion = row.Version });
+        var revision = await db.ContentRevisions.AsNoTracking().FirstOrDefaultAsync(x => x.Id == revisionId && x.ContentVariantId == row.Id, ct);
+        if (revision is null) return Results.NotFound();
+        RevisionSnapshot? snapshot;
+        try { snapshot = System.Text.Json.JsonSerializer.Deserialize<RevisionSnapshot>(revision.SnapshotJson); }
+        catch (System.Text.Json.JsonException) { return Results.Conflict(new { error = "invalid_revision" }); }
+        if (snapshot is null || snapshot.Locale != locale || snapshot.Slug is null || snapshot.Title is null || snapshot.Body is null) return Results.Conflict(new { error = "invalid_revision" });
+        var request = new ContentWriteRequest(row.ContentItem.Kind.ToString(), locale, snapshot.Slug, "Draft", snapshot.Title, snapshot.Summary, snapshot.Body, snapshot.SeoTitle, snapshot.SeoDescription, snapshot.ImageAltText, snapshot.IsFeatured, snapshot.FeaturedOrder, snapshot.HeroPrimaryActionLabel, snapshot.HeroPrimaryActionHref, snapshot.HeroSecondaryActionLabel, snapshot.HeroSecondaryActionHref);
+        if (!Valid(request)) return Results.Conflict(new { error = "invalid_revision" });
+        if (await db.ContentVariants.AnyAsync(x => x.Locale == locale && x.Slug == request.Slug && x.Id != row.Id, ct)) return Results.Conflict(new { error = "slug_already_exists" });
+        Apply(row, request); row.Version = Guid.NewGuid(); row.UpdatedAt = DateTimeOffset.UtcNow; row.ContentItem.UpdatedAt = row.UpdatedAt;
+        db.ContentRevisions.Add(Revision(row, p, row.UpdatedAt)); db.AuditRecords.Add(Audit(p, "content.revision.restore", id, row.UpdatedAt));
+        try { await db.SaveChangesAsync(ct); } catch (DbUpdateConcurrencyException) { return Results.Conflict(new { error = "version_conflict" }); } catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return Results.Conflict(new { error = "slug_already_exists" }); }
+        return Results.Ok(new { id, locale, status = "Draft", version = row.Version });
     }
     private static async Task<IResult> CreatePreviewToken(Guid id, string locale, AppDbContext db, IDataProtectionProvider protection, HttpContext ctx, CancellationToken ct)
     {

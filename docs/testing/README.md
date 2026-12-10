@@ -1,3 +1,7 @@
+## F1.1A upgrade and persistence smoke
+
+Start a second fresh disposable PostgreSQL 17 container without volumes, using port 55433 and the same database, user and password as the empty migration smoke. Set `TEST_DATABASE_CONNECTION` to `Host=127.0.0.1;Port=55433;Database=personalbranding_test;Username=personalbranding;Password=local-only-test;Pooling=false`, then run `dotnet run --project tests/ContentPersistenceSmoke/ContentPersistenceSmoke.csproj`. The test refuses non-loopback, pooling, other database names and non-empty databases. It migrates to the F0 schema, inserts disposable content, comment, resource media and revision fixtures, upgrades, and checks representative relationships and constraints. It does not cover every relationship, all legacy record types or public authorization. CI uses a separate PostgreSQL service for this test.
+
 # Local test harness
 
 ## Full-stack smoke target safety (F0-R2)

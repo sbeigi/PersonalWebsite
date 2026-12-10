@@ -48,6 +48,19 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      postgres_upgrade:
+        image: postgres:17
+        env:
+          POSTGRES_DB: personalbranding_test
+          POSTGRES_USER: personalbranding
+          POSTGRES_PASSWORD: local-only-test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U personalbranding -d personalbranding_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -67,6 +80,9 @@ jobs:
       - run: dotnet run --project tests/PostgresSmoke/PostgresSmoke.csproj
         env:
           TEST_DATABASE_CONNECTION: Host=127.0.0.1;Port=5432;Database=personalbranding_test;Username=personalbranding;Password=local-only-test;Pooling=false
+      - run: dotnet run --project tests/ContentPersistenceSmoke/ContentPersistenceSmoke.csproj
+        env:
+          TEST_DATABASE_CONNECTION: Host=127.0.0.1;Port=5433;Database=personalbranding_test;Username=personalbranding;Password=local-only-test;Pooling=false
       - run: dotnet run --project tests/EmailAdapterSmoke/EmailAdapterSmoke.csproj
       - run: dotnet run --project tests/MediaStorageSmoke/MediaStorageSmoke.csproj
       - run: node --test tests/security-runner/safety.test.mjs

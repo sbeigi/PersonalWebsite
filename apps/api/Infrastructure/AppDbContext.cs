@@ -71,6 +71,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
         item.Property(x => x.OwnerId).IsRequired();
         item.Property(x => x.CreatedAt).IsRequired();
         item.Property(x => x.UpdatedAt).IsRequired();
+        item.HasOne<ContentCategory>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        item.HasOne<ContentSeries>().WithMany().HasForeignKey(x => x.SeriesId).OnDelete(DeleteBehavior.Restrict);
+        item.HasIndex(x => new { x.SeriesId, x.SeriesOrder }).IsUnique().HasFilter("\"SeriesId\" IS NOT NULL AND \"SeriesOrder\" IS NOT NULL");
+        item.ToTable(t => t.HasCheckConstraint("CK_content_items_series_order", "(\"SeriesId\" IS NULL AND \"SeriesOrder\" IS NULL) OR (\"SeriesId\" IS NOT NULL AND \"SeriesOrder\" IS NOT NULL AND \"SeriesOrder\" > 0)"));
 
         var variant = modelBuilder.Entity<ContentVariant>();
         variant.ToTable("content_variants");
@@ -81,6 +85,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
         variant.Property(x => x.Title).HasMaxLength(240).IsRequired();
         variant.Property(x => x.Summary).HasMaxLength(1000);
         variant.Property(x => x.Body).IsRequired();
+        variant.Property(x => x.AuthorName).HasMaxLength(240);
+        variant.HasOne<MediaAsset>().WithMany().HasForeignKey(x => x.CoverMediaId).OnDelete(DeleteBehavior.Restrict);
         variant.Property(x => x.SeoTitle).HasMaxLength(240);
         variant.Property(x => x.SeoDescription).HasMaxLength(500);
         variant.Property(x => x.ImageAltText).HasMaxLength(500);
@@ -96,5 +102,39 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
         variant.HasIndex(x => new { x.Locale, x.Status, x.PublishedAt });
         variant.HasOne(x => x.ContentItem).WithMany(x => x.Variants)
             .HasForeignKey(x => x.ContentItemId).OnDelete(DeleteBehavior.Cascade);
+
+        var categoryTranslation = modelBuilder.Entity<ContentCategoryTranslation>();
+        categoryTranslation.HasKey(x => new { x.CategoryId, x.Locale });
+        categoryTranslation.Property(x => x.Locale).HasMaxLength(8);
+        categoryTranslation.Property(x => x.Name).HasMaxLength(120).IsRequired();
+        categoryTranslation.HasIndex(x => new { x.Locale, x.Name }).IsUnique();
+        categoryTranslation.HasOne<ContentCategory>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Cascade);
+        var tagTranslation = modelBuilder.Entity<ContentTagTranslation>();
+        tagTranslation.HasKey(x => new { x.TagId, x.Locale });
+        tagTranslation.Property(x => x.Locale).HasMaxLength(8);
+        tagTranslation.Property(x => x.Name).HasMaxLength(120).IsRequired();
+        tagTranslation.HasIndex(x => new { x.Locale, x.Name }).IsUnique();
+        tagTranslation.HasOne<ContentTag>().WithMany().HasForeignKey(x => x.TagId).OnDelete(DeleteBehavior.Cascade);
+        var seriesTranslation = modelBuilder.Entity<ContentSeriesTranslation>();
+        seriesTranslation.HasKey(x => new { x.SeriesId, x.Locale });
+        seriesTranslation.Property(x => x.Locale).HasMaxLength(8);
+        seriesTranslation.Property(x => x.Name).HasMaxLength(240).IsRequired();
+        seriesTranslation.HasOne<ContentSeries>().WithMany().HasForeignKey(x => x.SeriesId).OnDelete(DeleteBehavior.Cascade);
+        var tag = modelBuilder.Entity<ContentItemTag>();
+        tag.HasKey(x => new { x.ContentItemId, x.TagId });
+        tag.HasOne<ContentItem>().WithMany().HasForeignKey(x => x.ContentItemId).OnDelete(DeleteBehavior.Cascade);
+        tag.HasOne<ContentTag>().WithMany().HasForeignKey(x => x.TagId).OnDelete(DeleteBehavior.Restrict);
+        var relation = modelBuilder.Entity<ContentRelation>();
+        relation.HasKey(x => new { x.SourceContentItemId, x.TargetContentItemId });
+        relation.HasOne<ContentItem>().WithMany().HasForeignKey(x => x.SourceContentItemId).OnDelete(DeleteBehavior.Cascade);
+        relation.HasOne<ContentItem>().WithMany().HasForeignKey(x => x.TargetContentItemId).OnDelete(DeleteBehavior.Restrict);
+        relation.ToTable(t => t.HasCheckConstraint("CK_content_relation_no_self", "\"SourceContentItemId\" <> \"TargetContentItemId\""));
+        var reference = modelBuilder.Entity<ContentReference>();
+        reference.HasKey(x => x.Id);
+        reference.Property(x => x.Title).HasMaxLength(240).IsRequired();
+        reference.Property(x => x.Url).HasMaxLength(2048).IsRequired();
+        reference.Property(x => x.Attribution).HasMaxLength(500);
+        reference.HasIndex(x => new { x.ContentVariantId, x.DisplayOrder });
+        reference.HasOne<ContentVariant>().WithMany().HasForeignKey(x => x.ContentVariantId).OnDelete(DeleteBehavior.Cascade);
     }
 }

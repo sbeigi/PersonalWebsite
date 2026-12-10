@@ -1,0 +1,47 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Npgsql;
+using PersonalBranding.Api.Content;
+using PersonalBranding.Api.Infrastructure;
+using PersonalBranding.Api.Features;
+
+var raw = Environment.GetEnvironmentVariable("TEST_DATABASE_CONNECTION");
+if (string.IsNullOrWhiteSpace(raw)) throw new InvalidOperationException("TEST_DATABASE_CONNECTION is required.");
+var connection = new NpgsqlConnectionStringBuilder(raw);
+if (connection.Database != "personalbranding_test" || connection.Host is not ("localhost" or "127.0.0.1" or "::1") || connection.Pooling)
+    throw new InvalidOperationException("Only the disposable loopback personalbranding_test database with pooling disabled is allowed.");
+await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection.ConnectionString).Options);
+var tables = await db.Database.SqlQuery<string>($"""SELECT table_name AS "Value" FROM information_schema.tables WHERE table_schema = 'public'""").ToListAsync();
+if (tables.Count != 0) throw new InvalidOperationException("Database must be empty; no existing data may be modified.");
+await db.GetService<IMigrator>().MigrateAsync("20261122045500_AddFeaturedOrderAndHeroFields");
+var id = Guid.NewGuid(); var variant = Guid.NewGuid(); var version = Guid.NewGuid(); var owner = Guid.NewGuid();
+await db.Database.ExecuteSqlInterpolatedAsync($"""INSERT INTO content_items ("Id", "OwnerId", "Kind", "CreatedAt", "UpdatedAt") VALUES ({id}, {owner}, 'Article', now(), now())""");
+await db.Database.ExecuteSqlInterpolatedAsync($"""INSERT INTO content_variants ("Id", "ContentItemId", "Locale", "Slug", "Status", "Title", "Body", "UpdatedAt", "Version", "IsFeatured") VALUES ({variant}, {id}, 'en', 'fixture', 'Published', 'Fixture', 'Original', now(), {version}, false)""");
+var comment = new Comment { ContentItemId = id, Locale = "en", AuthorId = owner, Body = "Fixture comment", Status = "Approved", CreatedAt = DateTimeOffset.UtcNow };
+var media = new MediaAsset { StorageKey = "fixture-key", OriginalFilename = "fixture.pdf", ContentType = "application/pdf", Sha256 = new string('a', 64), Title = "Fixture media", License = "Fixture", Visibility = "Draft", UploadedBy = owner, ResourceContentVariantId = variant, VersionNumber = 1, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
+var revision = new ContentRevision { ContentVariantId = variant, Version = version, SnapshotJson = "{}", CreatedAt = DateTimeOffset.UtcNow };
+db.AddRange(comment, media, revision); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+await db.Database.MigrateAsync();
+var preserved = await db.ContentVariants.AsNoTracking().SingleAsync(x => x.Id == variant);
+if (preserved.ContentItemId != id || preserved.Version != version || preserved.Body != "Original" || preserved.Status != PublicationStatus.Published || preserved.Slug != "fixture") throw new Exception("F0 fixture was not preserved.");
+if (!await db.Comments.AnyAsync(x => x.Id == comment.Id && x.ContentItemId == id) || !await db.MediaAssets.AnyAsync(x => x.Id == media.Id && x.ResourceContentVariantId == variant && x.VersionNumber == 1) || !await db.ContentRevisions.AnyAsync(x => x.Id == revision.Id && x.ContentVariantId == variant)) throw new Exception("F0 related fixtures were not preserved.");
+var category = new ContentCategory(); var tag = new ContentTag(); var series = new ContentSeries();
+db.AddRange(category, tag, series); await db.SaveChangesAsync();
+db.AddRange(new ContentCategoryTranslation { CategoryId = category.Id, Locale = "en", Name = "Fixture" }, new ContentCategoryTranslation { CategoryId = category.Id, Locale = "fa", Name = "Fixture FA" }, new ContentTagTranslation { TagId = tag.Id, Locale = "en", Name = "Tag" }, new ContentSeriesTranslation { SeriesId = series.Id, Locale = "en", Name = "Series" }, new ContentItemTag { ContentItemId = id, TagId = tag.Id }, new ContentReference { ContentVariantId = variant, Title = "Source", Url = "https://example.test/" });
+var item = await db.ContentItems.SingleAsync(x => x.Id == id); item.CategoryId = category.Id; item.SeriesId = series.Id; item.SeriesOrder = 1;
+var second = new ContentItem { Kind = ContentKind.Project, OwnerId = owner, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow }; db.Add(second); await db.SaveChangesAsync();
+var editedVariant = await db.ContentVariants.SingleAsync(x => x.Id == variant); editedVariant.CoverMediaId = media.Id; editedVariant.AuthorName = "Fixture author";
+db.Add(new ContentRelation { SourceContentItemId = id, TargetContentItemId = second.Id, DisplayOrder = 1 }); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+if (!await db.ContentVariants.AnyAsync(x => x.Id == variant && x.CoverMediaId == media.Id && x.AuthorName == "Fixture author") || !await db.Set<ContentRelation>().AnyAsync(x => x.SourceContentItemId == id && x.TargetContentItemId == second.Id)) throw new Exception("Cover or relation was not persisted.");
+if (await db.Set<ContentItemTag>().CountAsync() != 1 || await db.Set<ContentReference>().CountAsync() != 1 || await db.Set<ContentCategoryTranslation>().CountAsync() != 2) throw new Exception("Related records were not persisted.");
+async Task Reject(string sql, string expected)
+{
+    try { await db.Database.ExecuteSqlRawAsync(sql); throw new Exception("Expected constraint rejection: " + expected); }
+    catch (PostgresException ex) when (ex.SqlState == expected) { }
+}
+await Reject($"INSERT INTO \"ContentItemTag\" (\"ContentItemId\", \"TagId\") VALUES ('{id}', '{tag.Id}')", PostgresErrorCodes.UniqueViolation);
+await Reject($"INSERT INTO \"ContentRelation\" (\"SourceContentItemId\", \"TargetContentItemId\", \"DisplayOrder\") VALUES ('{id}', '{id}', 0)", PostgresErrorCodes.CheckViolation);
+await Reject($"UPDATE content_items SET \"CategoryId\" = '{Guid.NewGuid()}' WHERE \"Id\" = '{id}'", PostgresErrorCodes.ForeignKeyViolation);
+await Reject($"UPDATE content_items SET \"SeriesOrder\" = NULL WHERE \"Id\" = '{id}'", PostgresErrorCodes.CheckViolation);
+Console.WriteLine("PASS: F0 content, comment, resource media and revision fixtures preserved; taxonomy, series, tag, reference, cover and relation persisted; four invalid writes rejected.");

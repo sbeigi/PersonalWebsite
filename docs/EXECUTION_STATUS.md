@@ -1,3 +1,19 @@
+# F1.1A - content domain persistence - 2026-12-10
+
+Baseline HEAD `af0b4a441a6da3cf5be7fa455a7d7d5e2484ebea`. Owner reports independent F0 approval and successful GitHub Actions run `48551135302`; not independently rechecked in this session. Existing uncommitted revision-restoration change in `ContentEndpoints.cs` was preserved without modification. The previous status preface was corrupted into question marks by the prior session; this entry replaces that preface while preserving the historical status below.
+
+Shared content identity now carries category, series/order, tags and directed related-item relationships. Variant carries author attribution and cover media; references belong to a variant. Taxonomy/series names are localized. Existing variant publication and update timestamps remain unchanged. No seed data or endpoints were added. `docs/API_CONTRACTS.md` records pending F1.2 validation, concurrency, publication filtering and revision snapshot/restore work; author names are not automatically verified.
+
+Incremental migration `20261210130848_ContentDomainModel` adds nullable fields, relationship tables, foreign keys, uniqueness indexes, bounded text and checks. No previous migration was changed. Existing IDs and URLs are unchanged by schema migration.
+
+Validation: `dotnet build apps/api/PersonalBranding.Api.csproj --no-restore` exit 0, 0 warnings/errors; `dotnet-ef migrations has-pending-model-changes --project apps/api/PersonalBranding.Api.csproj --no-build` exit 0, no changes. On a fresh no-volume PostgreSQL 17 container at loopback port 55432, `dotnet run --project tests/PostgresSmoke/PostgresSmoke.csproj` exit 0, nine migrations applied. On a separate fresh PostgreSQL 17 container at port 55433, `dotnet run --project tests/ContentPersistenceSmoke/ContentPersistenceSmoke.csproj` exit 0: F0 upgrade preserves content, variant, comment, resource media/version and revision fixtures; verifies taxonomy, tags, references, cover and relation persistence and four rejected constraint violations. Restore reported NU1902 for existing Microsoft Identity 10.0.0 packages (GHSA-47j5-f64q-w7xc). CI workflow now provisions a separate upgrade-test service; it has not been run on GitHub in this session.
+
+Limitations: tests exercise representative fixtures and constraints, not every relationship or deletion behavior. Attribution verification, article-only enforcement, locale and URL validation, safe media/publication filtering, shared-change concurrency and complete revision snapshots are F1.2 work. F1.1A is ready for independent technical audit; CI execution on GitHub remains unverified. No commit, push or deployment.
+
+## Prior F1 attempt
+
+API revision restoration was added before F1.1A and built, but remains untested end-to-end and is not connected to the BFF or admin UI. It is outside this checkpoint.
+
 # F0-R — رفع یافته‌های ممیزی مستقل — ۲۰۲۶-۱۲-۰۹
 
 مبنای این بازبینی `ed8525280a14441ec4758de22dec88163534e644` روی `main` بود؛ در آغاز، HEAD واقعی همین commit و درخت کاری پاک بود. این ثبت فقط F0-R است؛ F1 شروع نشده و ممیزی مستقل بعدی لازم است. هیچ commit، push یا انتشار عمومی انجام نشد.

@@ -125,10 +125,46 @@ namespace PersonalBranding.Api.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("PersonalBranding.Api.Content.ContentCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ContentCategory");
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ContentCategoryTranslation", b =>
+                {
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Locale")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("CategoryId", "Locale");
+
+                    b.HasIndex("Locale", "Name")
+                        .IsUnique();
+
+                    b.ToTable("ContentCategoryTranslation");
+                });
+
             modelBuilder.Entity("PersonalBranding.Api.Content.ContentItem", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CategoryId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -142,12 +178,159 @@ namespace PersonalBranding.Api.Persistence.Migrations
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("SeriesId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("SeriesOrder")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
-                    b.ToTable("content_items", (string)null);
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("SeriesId", "SeriesOrder")
+                        .IsUnique()
+                        .HasFilter("\"SeriesId\" IS NOT NULL AND \"SeriesOrder\" IS NOT NULL");
+
+                    b.ToTable("content_items", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_content_items_series_order", "(\"SeriesId\" IS NULL AND \"SeriesOrder\" IS NULL) OR (\"SeriesId\" IS NOT NULL AND \"SeriesOrder\" IS NOT NULL AND \"SeriesOrder\" > 0)");
+                        });
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ContentItemTag", b =>
+                {
+                    b.Property<Guid>("ContentItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TagId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ContentItemId", "TagId");
+
+                    b.HasIndex("TagId");
+
+                    b.ToTable("ContentItemTag");
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ContentReference", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Attribution")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("ContentVariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContentVariantId", "DisplayOrder");
+
+                    b.ToTable("ContentReference");
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ContentRelation", b =>
+                {
+                    b.Property<Guid>("SourceContentItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TargetContentItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("SourceContentItemId", "TargetContentItemId");
+
+                    b.HasIndex("TargetContentItemId");
+
+                    b.ToTable("ContentRelation", t =>
+                        {
+                            t.HasCheckConstraint("CK_content_relation_no_self", "\"SourceContentItemId\" <> \"TargetContentItemId\"");
+                        });
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ContentSeries", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ContentSeries");
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ContentSeriesTranslation", b =>
+                {
+                    b.Property<Guid>("SeriesId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Locale")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.HasKey("SeriesId", "Locale");
+
+                    b.ToTable("ContentSeriesTranslation");
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ContentTag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ContentTag");
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ContentTagTranslation", b =>
+                {
+                    b.Property<Guid>("TagId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Locale")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("TagId", "Locale");
+
+                    b.HasIndex("Locale", "Name")
+                        .IsUnique();
+
+                    b.ToTable("ContentTagTranslation");
                 });
 
             modelBuilder.Entity("PersonalBranding.Api.Content.ContentVariant", b =>
@@ -156,11 +339,18 @@ namespace PersonalBranding.Api.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AuthorName")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
                     b.Property<string>("Body")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<Guid>("ContentItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CoverMediaId")
                         .HasColumnType("uuid");
 
                     b.Property<int?>("FeaturedOrder")
@@ -232,6 +422,8 @@ namespace PersonalBranding.Api.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CoverMediaId");
 
                     b.HasIndex("ContentItemId", "Locale")
                         .IsUnique();
@@ -822,6 +1014,85 @@ namespace PersonalBranding.Api.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("PersonalBranding.Api.Content.ContentCategoryTranslation", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ContentItem", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PersonalBranding.Api.Content.ContentSeries", null)
+                        .WithMany()
+                        .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ContentItemTag", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentItem", null)
+                        .WithMany()
+                        .HasForeignKey("ContentItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PersonalBranding.Api.Content.ContentTag", null)
+                        .WithMany()
+                        .HasForeignKey("TagId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ContentReference", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentVariant", null)
+                        .WithMany()
+                        .HasForeignKey("ContentVariantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ContentRelation", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentItem", null)
+                        .WithMany()
+                        .HasForeignKey("SourceContentItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PersonalBranding.Api.Content.ContentItem", null)
+                        .WithMany()
+                        .HasForeignKey("TargetContentItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ContentSeriesTranslation", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentSeries", null)
+                        .WithMany()
+                        .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PersonalBranding.Api.Content.ContentTagTranslation", b =>
+                {
+                    b.HasOne("PersonalBranding.Api.Content.ContentTag", null)
+                        .WithMany()
+                        .HasForeignKey("TagId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("PersonalBranding.Api.Content.ContentVariant", b =>
                 {
                     b.HasOne("PersonalBranding.Api.Content.ContentItem", "ContentItem")
@@ -829,6 +1100,11 @@ namespace PersonalBranding.Api.Persistence.Migrations
                         .HasForeignKey("ContentItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("PersonalBranding.Api.Features.MediaAsset", null)
+                        .WithMany()
+                        .HasForeignKey("CoverMediaId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("ContentItem");
                 });
