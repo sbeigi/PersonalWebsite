@@ -48,6 +48,11 @@ async function shared(version, body = metadata) { return apiRequest(base, shared
 requireStatus(await shared(null), [428], "shared missing precondition");
 requireStatus(await shared(randomUUID()), [409], "shared stale precondition");
 const saved = await shared(after.body.sharedVersion); requireStatus(saved, [200], "shared update while unpublished");
+const sharedRead = await apiRequest(base, path, { jar }); requireStatus(sharedRead, [200], "read shared assignments");
+if (sharedRead.body.sharedVersion !== saved.body.sharedVersion || sharedRead.body.categoryId !== null || sharedRead.body.seriesId !== null || sharedRead.body.seriesOrder !== null || sharedRead.body.tagIds.length !== 0 || sharedRead.body.relatedContentIds.length !== 1 || sharedRead.body.relatedContentIds[0] !== other.body.id) throw new Error("Shared assignments were not returned correctly.");
+const { categoryId: omittedCategory, ...missingCategory } = metadata;
+void omittedCategory;
+requireStatus(await shared(saved.body.sharedVersion, missingCategory), [400], "omitted nullable shared field");
 const faData = { ...data, locale: "fa", slug: `fa-${randomUUID()}` };
 const fa = await post(`api/v1/content/${created.body.id}/fa`, token, faData); requireStatus(fa, [201], "create Persian translation");
 const faPath = `api/v1/content/${created.body.id}/fa`;

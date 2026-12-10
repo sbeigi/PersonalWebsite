@@ -11,7 +11,7 @@ namespace PersonalBranding.Api.Content;
 
 public sealed record ContentWriteRequest(string Kind, string Locale, string Slug, string Status, string Title, string? Summary, string Body, string? SeoTitle, string? SeoDescription, string? ImageAltText, bool IsFeatured, int? FeaturedOrder, string? HeroPrimaryActionLabel, string? HeroPrimaryActionHref, string? HeroSecondaryActionLabel, string? HeroSecondaryActionHref);
 public sealed record PreviewTokenPayload(Guid ContentId, string Locale, long ExpiresAtUnix);
-public sealed record SharedMetadataRequest(Guid? CategoryId, Guid? SeriesId, int? SeriesOrder, Guid[]? TagIds, Guid[]? RelatedContentIds);
+public sealed record SharedMetadataRequest([property: System.Text.Json.Serialization.JsonRequired] Guid? CategoryId, [property: System.Text.Json.Serialization.JsonRequired] Guid? SeriesId, [property: System.Text.Json.Serialization.JsonRequired] int? SeriesOrder, [property: System.Text.Json.Serialization.JsonRequired] Guid[]? TagIds, [property: System.Text.Json.Serialization.JsonRequired] Guid[]? RelatedContentIds);
 internal sealed record RevisionSnapshot(string? Locale, string? Slug, string? Title, string? Summary, string? Body, string? SeoTitle, string? SeoDescription, string? ImageAltText, bool IsFeatured, int? FeaturedOrder, string? HeroPrimaryActionLabel, string? HeroPrimaryActionHref, string? HeroSecondaryActionLabel, string? HeroSecondaryActionHref);
 public static class ContentEndpoints
 {
@@ -26,17 +26,17 @@ public static class ContentEndpoints
         api.MapGet("/preview/{id:guid}/{locale}", PreviewRead).AllowAnonymous();
         api.MapGet("/content", AdminList).RequireAuthorization("AdminMfa");
         api.MapGet("/content/{id:guid}/{locale}", AdminRead).RequireAuthorization("AdminMfa");
-        api.MapPost("/content/{id:guid}/{locale}", CreateTranslation).RequireAuthorization("AdminMfa");
+        api.MapPost("/content/{id:guid}/{locale}", CreateTranslation).RequireAuthorization("AdminMfa").AddEndpointFilter<EditorialLockFilter>();
         api.MapGet("/content/{id:guid}/{locale}/revisions", Revisions).RequireAuthorization("AdminMfa");
-        api.MapPost("/content/{id:guid}/{locale}/revisions/{revisionId:guid}/restore", RestoreRevision).RequireAuthorization("AdminMfa").RequireRateLimiting("write");
+        api.MapPost("/content/{id:guid}/{locale}/revisions/{revisionId:guid}/restore", RestoreRevision).RequireAuthorization("AdminMfa").RequireRateLimiting("write").AddEndpointFilter<EditorialLockFilter>();
         api.MapPost("/content/{id:guid}/{locale}/preview-token", CreatePreviewToken).RequireAuthorization("AdminMfa");
-        api.MapPost("/content", Create).RequireAuthorization("AdminMfa").RequireRateLimiting("write");
-        api.MapPut("/content/{id:guid}/shared", UpdateShared).RequireAuthorization("AdminMfa").RequireRateLimiting("write");
-        api.MapPut("/content/{id:guid}/{locale}", Update).RequireAuthorization("AdminMfa").RequireRateLimiting("write");
-        api.MapPost("/content/{id:guid}/{locale}/publish", Publish).RequireAuthorization("AdminMfa");
-        api.MapPost("/content/{id:guid}/{locale}/unpublish", Unpublish).RequireAuthorization("AdminMfa");
-        api.MapPost("/content/{id:guid}/{locale}/archive", Archive).RequireAuthorization("AdminMfa");
-        api.MapPost("/content/{id:guid}/{locale}/restore", Restore).RequireAuthorization("AdminMfa");
+        api.MapPost("/content", Create).RequireAuthorization("AdminMfa").RequireRateLimiting("write").AddEndpointFilter<EditorialLockFilter>();
+        api.MapPut("/content/{id:guid}/shared", UpdateShared).RequireAuthorization("AdminMfa").RequireRateLimiting("write").AddEndpointFilter<EditorialLockFilter>();
+        api.MapPut("/content/{id:guid}/{locale}", Update).RequireAuthorization("AdminMfa").RequireRateLimiting("write").AddEndpointFilter<EditorialLockFilter>();
+        api.MapPost("/content/{id:guid}/{locale}/publish", Publish).RequireAuthorization("AdminMfa").AddEndpointFilter<EditorialLockFilter>();
+        api.MapPost("/content/{id:guid}/{locale}/unpublish", Unpublish).RequireAuthorization("AdminMfa").AddEndpointFilter<EditorialLockFilter>();
+        api.MapPost("/content/{id:guid}/{locale}/archive", Archive).RequireAuthorization("AdminMfa").AddEndpointFilter<EditorialLockFilter>();
+        api.MapPost("/content/{id:guid}/{locale}/restore", Restore).RequireAuthorization("AdminMfa").AddEndpointFilter<EditorialLockFilter>();
     }
     private static async Task<IResult> PublicList(string kind, string locale, AppDbContext db, HttpContext ctx, CancellationToken ct)
     {
@@ -67,8 +67,13 @@ public static class ContentEndpoints
     {
         ctx.Response.Headers.CacheControl = "no-store";
         if (!Locales.Contains(locale)) return Results.NotFound();
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         var x = await db.ContentVariants.AsNoTracking().Include(v => v.ContentItem).FirstOrDefaultAsync(v => v.ContentItemId == id && v.Locale == locale, ct);
-        return x is null ? Results.NotFound() : Results.Ok(new { id = x.ContentItemId, ownerId = x.ContentItem.OwnerId, sharedVersion = x.ContentItem.Version, variantId = x.Id, kind = x.ContentItem.Kind.ToString(), x.Locale, x.Slug, status = x.Status.ToString(), x.Title, x.Summary, x.Body, x.SeoTitle, x.SeoDescription, x.ImageAltText, x.IsFeatured, x.FeaturedOrder, x.HeroPrimaryActionLabel, x.HeroPrimaryActionHref, x.HeroSecondaryActionLabel, x.HeroSecondaryActionHref, x.PublishedAt, x.UpdatedAt, x.Version });
+        if (x is null) return Results.NotFound();
+        var tags = await db.Set<ContentItemTag>().AsNoTracking().Where(t => t.ContentItemId == id).OrderBy(t => t.TagId).Select(t => t.TagId).ToArrayAsync(ct);
+        var related = await db.Set<ContentRelation>().AsNoTracking().Where(r => r.SourceContentItemId == id).OrderBy(r => r.DisplayOrder).ThenBy(r => r.TargetContentItemId).Select(r => r.TargetContentItemId).ToArrayAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Results.Ok(new { id = x.ContentItemId, ownerId = x.ContentItem.OwnerId, sharedVersion = x.ContentItem.Version, categoryId = x.ContentItem.CategoryId, seriesId = x.ContentItem.SeriesId, seriesOrder = x.ContentItem.SeriesOrder, tagIds = tags, relatedContentIds = related, variantId = x.Id, kind = x.ContentItem.Kind.ToString(), x.Locale, x.Slug, status = x.Status.ToString(), x.Title, x.Summary, x.Body, x.SeoTitle, x.SeoDescription, x.ImageAltText, x.IsFeatured, x.FeaturedOrder, x.HeroPrimaryActionLabel, x.HeroPrimaryActionHref, x.HeroSecondaryActionLabel, x.HeroSecondaryActionHref, x.PublishedAt, x.UpdatedAt, x.Version });
     }
     private static async Task<IResult> Create(ContentWriteRequest req, ClaimsPrincipal p, AppDbContext db, CancellationToken ct)
     {

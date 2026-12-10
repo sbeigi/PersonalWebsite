@@ -5,6 +5,12 @@ using Npgsql;
 using PersonalBranding.Api.Content;
 using PersonalBranding.Api.Infrastructure;
 using PersonalBranding.Api.Features;
+using System.Text.Json;
+
+var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+var explicitNull = JsonSerializer.Deserialize<SharedMetadataRequest>("{\"categoryId\":null,\"seriesId\":null,\"seriesOrder\":null,\"tagIds\":[],\"relatedContentIds\":[]}", jsonOptions);
+if (explicitNull is null || explicitNull.CategoryId is not null) throw new Exception("Explicit null was not accepted.");
+try { JsonSerializer.Deserialize<SharedMetadataRequest>("{\"seriesId\":null,\"seriesOrder\":null,\"tagIds\":[],\"relatedContentIds\":[]}", jsonOptions); throw new Exception("Omitted nullable field was accepted."); } catch (JsonException) { }
 
 var raw = Environment.GetEnvironmentVariable("TEST_DATABASE_CONNECTION");
 if (string.IsNullOrWhiteSpace(raw)) throw new InvalidOperationException("TEST_DATABASE_CONNECTION is required.");
@@ -110,3 +116,31 @@ if (await db.AuditRecords.CountAsync(x => x.Action == "test.publish.race" || x.A
 Console.WriteLine("PASS: F0 and F1.1A upgrade fixtures preserved; structured localized content, constraints, restrict and cascade checked.");
 Console.WriteLine("PASS: competing aggregate writes: one succeeds, one conflicts; content, audit and revision remain atomic; stale variant rejected.");
 Console.WriteLine("PASS: coordinated publish versus shared mutation: exactly one commits without partial relationship or audit.");
+await using var lockA = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection.ConnectionString).Options);
+await using var lockB = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection.ConnectionString).Options);
+await using var observer = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection.ConnectionString).Options);
+await using (var held = await EditorialLock.BeginAsync(lockA, CancellationToken.None))
+{
+    var changed = await lockA.ContentItems.SingleAsync(x => x.Id == id); var marker = Guid.NewGuid(); changed.Version = marker; await lockA.SaveChangesAsync();
+    await using (var probe = await observer.Database.BeginTransactionAsync())
+    {
+        var acquired = await observer.Database.SqlQuery<bool>($"SELECT pg_try_advisory_xact_lock({EditorialLock.LockId}) AS \"Value\"").SingleAsync();
+        if (acquired) throw new Exception("Editorial lock did not exclude a concurrent transaction.");
+        await probe.RollbackAsync();
+    }
+    var waiting = EditorialLock.BeginAsync(lockB, CancellationToken.None);
+    await held.CommitAsync();
+    await using var obtained = await waiting;
+    var observed = await lockB.ContentItems.AsNoTracking().SingleAsync(x => x.Id == id);
+    if (observed.Version != marker) throw new Exception("Lock waiter did not observe committed state.");
+    await obtained.RollbackAsync();
+}
+await using (var held = await EditorialLock.BeginAsync(lockA, CancellationToken.None))
+{
+    using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+    try { await EditorialLock.BeginAsync(lockB, cancel.Token); throw new Exception("Waiting lock did not cancel."); }
+    catch (OperationCanceledException) { }
+    await held.RollbackAsync();
+}
+await using (var obtained = await EditorialLock.BeginAsync(lockB, CancellationToken.None)) { await obtained.CommitAsync(); }
+Console.WriteLine("PASS: transaction advisory lock exclusion, committed-state visibility, commit/rollback release and cancellation cleanup.");

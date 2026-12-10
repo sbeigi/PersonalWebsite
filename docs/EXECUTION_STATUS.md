@@ -1,3 +1,17 @@
+# F1.2A.3b - editorial transaction lock - 2026-12-10
+
+Baseline `6d0c062811bf337a9873d80fc12c59822d3b56b5`; F1.2A.3a uncommitted changes preserved. Added reusable transaction-scoped PostgreSQL advisory lock and endpoint filter to content create, translation, localized update, shared mutation, publish, unpublish, archive, restore and revision restore. Lock acquired before handler entity reads, held through SaveChanges and commit; error results and exceptions roll back. Future taxonomy writers must call the same helper. See API_CONTRACTS.md for lock identifier and ordering. No model changes or migration.
+
+`dotnet build tests/ContentPersistenceSmoke/ContentPersistenceSmoke.csproj --no-restore` exit 0, 0 warnings/errors. `dotnet run --no-build --project tests/ContentPersistenceSmoke/ContentPersistenceSmoke.csproj` exit 0 on isolated PostgreSQL 17: existing persistence and optimistic concurrency checks plus advisory exclusion, committed-state visibility, commit and rollback release, and cancellation cleanup. EF pending model changes check exit 0 (tool version warning). `git diff --check` exit 0 with line-ending warnings. New checks run within the existing CI persistence step; updated CI and HTTP endpoint filter have not been executed in GitHub or against a local API. Prior local API process startup was rejected by policy; no bypass. No commit, push or deployment.
+
+# F1.2A.3 - partial, not ready for audit - 2026-12-10
+
+Baseline `6d0c062811bf337a9873d80fc12c59822d3b56b5` and clean tree confirmed. GitHub Actions run 48562428205 independently checked: frontend and backend jobs succeeded. Partial F1-A09 work: shared PUT requires all JSON fields including nullable ones; admin detail returns current shared assignments and sharedVersion from a repeatable-read snapshot. CI HTTP runner includes omitted-field and assignment-read checks but was not run locally or on GitHub in this checkpoint.
+
+`dotnet build tests/ContentPersistenceSmoke/ContentPersistenceSmoke.csproj --no-restore` exit 0, 0 warnings/errors. `dotnet run --no-build --project tests/ContentPersistenceSmoke/ContentPersistenceSmoke.csproj` exit 0 on isolated PostgreSQL 17, including JSON omission versus explicit null and existing migration/aggregate race checks. EF pending model changes check exit 0 with older tool warning. `node --check tests/content-aggregate-api.mjs` exit 0; `node --test tests/security-runner/safety.test.mjs` exit 0, 4/4 self-tests; `git diff --check` exit 0 with line-ending warnings. No new migration.
+
+F1.2A.3 remains incomplete: taxonomy CRUD and transactional publication coordination, article metadata API and public projections, required HTTP/MFA and concurrency coverage, full migration and regression gates remain outstanding. Prior local API startup was rejected by execution policy; no bypass attempted. No commit, push or deployment.
+
 # F1.2A.2 - shared publication isolation - 2026-12-10
 
 Baseline `55418067cd47edb93c480e2f00ad81adddc83e7a`, clean tree at start. GitHub Actions run 48560972537 independently checked: frontend and backend jobs succeeded. Owner reports F1.2A.1 independent audit passed.
