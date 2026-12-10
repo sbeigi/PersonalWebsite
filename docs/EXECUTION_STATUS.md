@@ -1,3 +1,9 @@
+# F1.2A.3c - partial, not complete - 2026-12-10
+
+Baseline `d92a1e4581c28c83f0bc0d5b2caf8bc090d36f24` and clean tree confirmed. GitHub Actions run 48565961141 was checked: both jobs completed successfully. Added application-managed EF concurrency tokens to taxonomy identities and migration `20261210142111_TaxonomyConcurrency`, initializing existing rows with gen_random_uuid(). Existing migration fixture was adjusted to insert F1.1A taxonomy rows using its actual old schema, then verify non-empty versions after upgrade.
+
+Restore and `dotnet build tests/ContentPersistenceSmoke/ContentPersistenceSmoke.csproj --no-restore` exit 0; upgrade/persistence smoke exit 0 on isolated PostgreSQL 17. EF model pending check exit 0 with older tool warning. `dotnet run --no-build --project tests/PostgresSmoke/PostgresSmoke.csproj` exit 0 on separate empty PostgreSQL 17 (12 migrations). CRUD endpoints, publication guards, HTTP/MFA and taxonomy concurrency tests, and remaining requested regression checks are NOT implemented or run. This checkpoint is incomplete and is not ready for audit. No commit, push or deployment.
+
 # F1.2A.3b - editorial transaction lock - 2026-12-10
 
 Baseline `6d0c062811bf337a9873d80fc12c59822d3b56b5`; F1.2A.3a uncommitted changes preserved. Added reusable transaction-scoped PostgreSQL advisory lock and endpoint filter to content create, translation, localized update, shared mutation, publish, unpublish, archive, restore and revision restore. Lock acquired before handler entity reads, held through SaveChanges and commit; error results and exceptions roll back. Future taxonomy writers must call the same helper. See API_CONTRACTS.md for lock identifier and ordering. No model changes or migration.

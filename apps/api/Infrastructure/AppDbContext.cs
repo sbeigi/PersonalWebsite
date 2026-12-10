@@ -104,6 +104,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
         variant.HasOne(x => x.ContentItem).WithMany(x => x.Variants)
             .HasForeignKey(x => x.ContentItemId).OnDelete(DeleteBehavior.Cascade);
 
+        modelBuilder.Entity<ContentCategory>().Property(x => x.Version).IsConcurrencyToken().IsRequired();
+        modelBuilder.Entity<ContentTag>().Property(x => x.Version).IsConcurrencyToken().IsRequired();
+        modelBuilder.Entity<ContentSeries>().Property(x => x.Version).IsConcurrencyToken().IsRequired();
         var categoryTranslation = modelBuilder.Entity<ContentCategoryTranslation>();
         categoryTranslation.HasKey(x => new { x.CategoryId, x.Locale });
         categoryTranslation.Property(x => x.Locale).HasMaxLength(8);
