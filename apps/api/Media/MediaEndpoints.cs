@@ -16,8 +16,8 @@ public static class MediaEndpoints
         var api = routes.MapGroup("/api/v1").WithTags("Media");
         api.MapGet("/admin/media", List).RequireAuthorization("AdminMfa");
         api.MapPost("/admin/media", Upload).RequireAuthorization("AdminMfa").RequireRateLimiting("write");
-        api.MapPut("/admin/media/{id:guid}", Update).RequireAuthorization("AdminMfa");
-        api.MapPost("/admin/media/{id:guid}/archive", Archive).RequireAuthorization("AdminMfa");
+        api.MapPut("/admin/media/{id:guid}", Update).RequireAuthorization("AdminMfa").AddEndpointFilter<EditorialLockFilter>();
+        api.MapPost("/admin/media/{id:guid}/archive", Archive).RequireAuthorization("AdminMfa").AddEndpointFilter<EditorialLockFilter>();
         api.MapGet("/admin/media/{id:guid}/download", DownloadPrivate).RequireAuthorization("AdminMfa");
         api.MapGet("/admin/resources/{contentVariantId:guid}/versions", ResourceVersions).RequireAuthorization("AdminMfa");
         api.MapGet("/public/media/{id:guid}", DownloadPublic).AllowAnonymous();
@@ -57,7 +57,7 @@ public static class MediaEndpoints
         if (visibility == "Public" && file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(altText)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["altText"] = ["Public images require descriptive alternative text."] });
         var quota = config.GetValue<long?>("Media:PerUserQuotaBytes") ?? DefaultPerUserQuota;
         var now = DateTimeOffset.UtcNow;
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await using var tx = await EditorialLock.BeginAsync(db, ct);
         var quotaLockKey = $"media-quota:{actor}";
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({quotaLockKey}))", ct);
         var used = await db.MediaAssets.Where(x => x.UploadedBy == actor).SumAsync(x => (long?)x.Size, ct) ?? 0;
