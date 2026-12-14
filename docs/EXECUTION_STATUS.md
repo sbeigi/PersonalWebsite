@@ -22,6 +22,14 @@
 
 اصلاح محلی CI: step آزمون CMS اکنون slug و عنوان مقالهٔ آزمایشی را از خروجی seeder دریافت می‌کند. اتصال متغیرها در YAML بررسی شد. پس از این تغییر، اجرای GitHub Actions روی نسخهٔ دارای تغییرات محلی هنوز انجام نشده است.
 
+## پذیرش استک واقعی و مرورگر — ۱۵ دسامبر ۲۰۲۶
+
+مبنای پوش‌شده `9bed7a00d47975c0f0db43dde4af07a19abefe46` است. روی Docker ایزولهٔ لوپ‌بک، PostgreSQL 17 تازه و API در Testing، Chromium مسیر کامل CMS از MFA تا انتشار و لغو انتشار و تغییر HTML، RSS و Sitemap را گذراند. آزمون فاز ۲ نیز ثبت نظر خواننده، پنهان ماندن Pending، تأیید ناظر MFA، انتشار و تأیید پاسخ و تحویل اعلان پاسخ به صندوق محلی، تماس تا صندوق خصوصی و نمایش retention، عضویت و تأیید و لغو خبرنامه و گزارش ادمین، و ثبت یک رویداد بازدید از صفحهٔ منتشرشده و نمایش داشبورد خصوصی آمار/SEO را گذراند. CAPTCHA از widget بدل در مرورگر و verifier آزمایشی سرور استفاده کرد. ارسال واقعی ایمیل اجرا نشد. شواهد HTTP واقعی ثبت‌نام، تأیید و بازیابی حساب در بازبینی قبلی ثبت شده‌اند.
+
+هر دو job فرانت‌اند و بک‌اند، شامل FullStack و آزمون یکپارچهٔ CMS با MFA، PostgreSQL و SSR، در [اجرای CI کامیت پوش‌شده](https://github.com/sbeigi/PersonalWebsite/actions/runs/49399360923) موفق شدند. با شواهد مرورگر، موارد باز فاز ۱ بسته شدند. معیارهای اجرایی فاز ۲ روی استک محلی تأیید شدند.
+
+تغییر محلی Web، دادهٔ ساختاریافتهٔ `ProfilePage` و `sameAs` را از لینک‌های LinkedIn و GitHub در محتوای About منتشرشدهٔ همان زبان می‌سازد. build، lint و ۳۲/۳۲ تست وب گذشتند. تست جدید حذف JSON-LD برای ترجمهٔ منتشرنشده و پس از لغو انتشار را بررسی کرد. تأیید CI فاز ۲ روی نسخهٔ شامل همین تغییر محلی هنوز باز است.
+
 # F1.2A.3b - transactional taxonomy isolation verified - 2026-12-14
 
 Baseline `6d0c062811bf337a9873d80fc12c59822d3b56b5`; actual checkout `b93cc612504e0526c7dc5158769daf976e4cb605` was clean at start and already contained the F1.2A.3b implementation and CI coverage. Preserved that implementation. The shared `EditorialLock` starts an explicit READ COMMITTED EF transaction and acquires PostgreSQL `pg_advisory_xact_lock` with stable signed bigint `0x5042434D53454449` before handler validation or entity reads. The endpoint filter keeps handler validation, mutation, SaveChanges and commit in that transaction; error results, exceptions and cancellation roll back/dispose it. It covers content create/translation/localized/shared updates, publish/unpublish/archive/archive restore/revision restore, taxonomy create/update/delete, and media upload/update/archive (media writes can alter public resource downloads or validate resource publication state). Media quota/resource-version locks are ordered after the editorial lock. Aggregate, localized and taxonomy optimistic concurrency remain enabled. Strengthened the integration test to wait until PostgreSQL reports the competing backend queued on this exact advisory lock before commit or cancellation; cancellation also asserts the second DbContext has no open transaction. No schema migration.

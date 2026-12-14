@@ -156,6 +156,13 @@ before(async () => {
     if (homeFixturePublished && url.pathname === "/api/v1/public/Page/fa/about") {
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
         ...smokeArticle, kind: "Page", slug: "about", title: "Profile fixture", imageAltText: "Portrait fixture alt",
+        structured: { about: { career: [], skillGroups: [], credentials: [], links: [
+          { id: "1", label: "LinkedIn", url: "https://www.linkedin.com/in/qa-fixture/?trk=fixture" },
+          { id: "2", label: "LinkedIn", url: "https://linkedin.com/in/qa-fixture" },
+          { id: "3", label: "GitHub", url: "https://github.com/qa-fixture" },
+          { id: "4", label: "Repository", url: "https://github.com/qa-fixture/project" },
+          { id: "5", label: "External link", url: "https://profiles.example.test/in/qa-fixture" },
+        ] } },
       }));
       return;
     }
@@ -390,6 +397,25 @@ test("home reflects published fixture and removal without rebuilding", async () 
   }
   const html = await (await fetch(`${baseUrl}/fa`)).text();
   assert.doesNotMatch(html, /Published home fixture|Read fixture|Portrait fixture alt/);
+});
+
+test("published About emits sameAs only for professional profile links in that locale", async () => {
+  homeFixturePublished = true;
+  try {
+    const response = await fetch(`${baseUrl}/fa/about`);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    const scripts = [...html.matchAll(/<script type="application\/ld\+json">([^<]+)<\/script>/g)];
+    const profile = scripts.map(([, json]) => JSON.parse(json)).find((data) => data["@type"] === "ProfilePage");
+    assert.equal(profile?.url, "https://personalwebsite.example.test/fa/about");
+    assert.deepEqual(profile.mainEntity.sameAs, ["https://www.linkedin.com/in/qa-fixture", "https://github.com/qa-fixture"]);
+    const untranslated = await fetch(`${baseUrl}/en/about`);
+    assert.doesNotMatch(await untranslated.text(), /"@type":"ProfilePage"/);
+  } finally {
+    homeFixturePublished = false;
+  }
+  const unpublished = await fetch(`${baseUrl}/fa/about`);
+  assert.doesNotMatch(await unpublished.text(), /"@type":"ProfilePage"/);
 });
 
 test("sitemap and RSS return 503 when PUBLIC_SITE_URL is missing or not HTTP(S)", async () => {
