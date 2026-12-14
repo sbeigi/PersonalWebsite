@@ -69,7 +69,7 @@ public static class MediaEndpoints
         if (visibility == "Public" && file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(altText)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["altText"] = ["Public images require descriptive alternative text."] });
         var quota = config.GetValue<long?>("Media:PerUserQuotaBytes") ?? DefaultPerUserQuota;
         var now = DateTimeOffset.UtcNow;
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await using var tx = await EditorialLock.BeginAsync(db, ct);
         var quotaLockKey = $"media-quota:{actor}";
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({quotaLockKey}))", ct);
         var used = await db.MediaAssets.Where(x => x.UploadedBy == actor).SumAsync(x => (long?)x.Size, ct) ?? 0;

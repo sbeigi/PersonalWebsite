@@ -132,6 +132,7 @@ await using (var held = await EditorialLock.BeginAsync(lockA, CancellationToken.
         await probe.RollbackAsync();
     }
     var waiting = EditorialLock.BeginAsync(lockB, CancellationToken.None);
+    await WaitUntilEditorialLockWaits(observer);
     await held.CommitAsync();
     await using var obtained = await waiting;
     var observed = await lockB.ContentItems.AsNoTracking().SingleAsync(x => x.Id == id);
@@ -140,10 +141,33 @@ await using (var held = await EditorialLock.BeginAsync(lockA, CancellationToken.
 }
 await using (var held = await EditorialLock.BeginAsync(lockA, CancellationToken.None))
 {
-    using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-    try { await EditorialLock.BeginAsync(lockB, cancel.Token); throw new Exception("Waiting lock did not cancel."); }
+    using var cancel = new CancellationTokenSource();
+    var waiting = EditorialLock.BeginAsync(lockB, cancel.Token);
+    await WaitUntilEditorialLockWaits(observer);
+    cancel.Cancel();
+    try { await waiting; throw new Exception("Waiting lock did not cancel."); }
     catch (OperationCanceledException) { }
+    if (lockB.Database.CurrentTransaction is not null) throw new Exception("Cancelled lock wait left its transaction open.");
     await held.RollbackAsync();
 }
 await using (var obtained = await EditorialLock.BeginAsync(lockB, CancellationToken.None)) { await obtained.CommitAsync(); }
 Console.WriteLine("PASS: transaction advisory lock exclusion, committed-state visibility, commit/rollback release and cancellation cleanup.");
+
+static async Task WaitUntilEditorialLockWaits(AppDbContext observer)
+{
+    var high = (long)unchecked((uint)(EditorialLock.LockId >> 32));
+    var low = (long)unchecked((uint)EditorialLock.LockId);
+    for (var attempt = 0; attempt < 500; attempt++)
+    {
+        var waiting = await observer.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (
+                SELECT 1 FROM pg_locks
+                WHERE locktype = 'advisory' AND objsubid = 1 AND NOT granted
+                  AND classid::bigint = {high} AND objid::bigint = {low}
+            ) AS "Value"
+            """).SingleAsync();
+        if (waiting) return;
+        await Task.Delay(10);
+    }
+    throw new TimeoutException("The second transaction did not reach the advisory lock wait state.");
+}
