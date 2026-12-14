@@ -1,13 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import type { Locale } from "@/i18n/locales";
+import { AdminCmsDetails } from "@/components/admin-cms-details";
+import { AdminTaxonomy, loadTaxonomy, taxonomyKinds, taxonomyName } from "@/components/admin-taxonomy";
+import { cmsError, CmsRequestError, writeCms, type ContentPage } from "@/content/admin-cms-client";
+import type { Taxonomy, TaxonomyKind } from "@/content/cms-contract";
+import { cmsText } from "@/i18n/cms-copy";
+import { locales, type Locale } from "@/i18n/locales";
 
 type Kind = "Page" | "Article" | "Project" | "Resource";
 type Status = "Draft" | "Review" | "Published" | "Archived";
-type Variant = Readonly<{ id: string; kind: Kind; locale: Locale; slug: string; title: string; summary: string | null; status: Status; version: string; imageAltText?: string | null; isFeatured?: boolean; featuredOrder?: number | null; heroPrimaryActionLabel?: string | null; heroPrimaryActionHref?: string | null; heroSecondaryActionLabel?: string | null; heroSecondaryActionHref?: string | null }>;
-type Editor = { id?: string; kind: Kind; locale: Locale; slug: string; status: Status; title: string; summary: string; body: string; seoTitle: string; seoDescription: string; imageAltText: string; isFeatured: boolean; featuredOrder: number; heroPrimaryActionLabel: string; heroPrimaryActionHref: string; heroSecondaryActionLabel: string; heroSecondaryActionHref: string; version?: string; translation: boolean };
+type Variant = Readonly<{ id: string; variantId?: string; sharedVersion?: string; kind: Kind; locale: Locale; slug: string; title: string; summary: string | null; status: Status; version: string; imageAltText?: string | null; isFeatured?: boolean; featuredOrder?: number | null; heroPrimaryActionLabel?: string | null; heroPrimaryActionHref?: string | null; heroSecondaryActionLabel?: string | null; heroSecondaryActionHref?: string | null }>;
+type Editor = { id?: string; variantId?: string; sharedVersion?: string; kind: Kind; locale: Locale; slug: string; status: Status; title: string; summary: string; body: string; seoTitle: string; seoDescription: string; imageAltText: string; isFeatured: boolean; featuredOrder: number; heroPrimaryActionLabel: string; heroPrimaryActionHref: string; heroSecondaryActionLabel: string; heroSecondaryActionHref: string; version?: string; translation: boolean };
 type Revision = Readonly<{ id: string; version: string; snapshotJson: string; createdAt: string }>;
+
+function revisionTitle(value: string) {
+  try {
+    const snapshot = JSON.parse(value) as { Content?: { Title?: string }; Title?: string };
+    return snapshot.Content?.Title ?? snapshot.Title;
+  } catch { return undefined; }
+}
 
 const copy = {
   fa: { title: "مدیریت محتوا", kind: "نوع محتوا", locale: "زبان", status: "وضعیت", titleField: "عنوان", slug: "شناسهٔ مسیر", summary: "خلاصه", body: "بدنهٔ ساده", seoTitle: "عنوان SEO", seoDescription: "توضیحات SEO", imageAlt: "متن جایگزین تصویر", featured: "نمایش در صفحه اصلی", featuredOrder: "ترتیب نمایش", heroPrimaryLabel: "برچسب دکمهٔ اول Hero", heroPrimaryHref: "مقصد دکمهٔ اول Hero", heroSecondaryLabel: "برچسب دکمهٔ دوم Hero", heroSecondaryHref: "مقصد دکمهٔ دوم Hero", new: "محتوای تازه", save: "ذخیره", makeTranslation: "افزودن ترجمه", publish: "انتشار", unpublish: "لغو انتشار", archive: "بایگانی", restore: "بازیابی", preview: "پیش‌نمایش خصوصی", revisions: "تاریخچه", loading: "در حال بارگذاری…", empty: "محتوایی پیدا نشد.", unavailable: "دریافت محتوا انجام نشد.", saved: "تغییرات ذخیره شد.", previewLabel: "پیش‌نمایش محدود و موقت", revision: "ویرایش", draftOnly: "ابتدا انتشار را لغو کنید تا محتوای منتشرشده قابل ویرایش شود.",
@@ -31,6 +43,17 @@ export function AdminContentEditor({ locale }: Readonly<{ locale: Locale }>) {
   }[locale];
   const [filterKind, setFilterKind] = useState<Kind>("Article");
   const [filterLocale, setFilterLocale] = useState<Locale>(locale);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [filterStatus, setFilterStatus] = useState<Status | "">("");
+  const [search, setSearch] = useState("");
+  const [featured, setFeatured] = useState(false);
+  const [taxonomyFilters, setTaxonomyFilters] = useState<Record<TaxonomyKind, string>>({ categories: "", tags: "", series: "" });
+  const [taxonomyLists, setTaxonomyLists] = useState<Record<TaxonomyKind, Taxonomy[]>>({ categories: [], tags: [], series: [] });
+  const [taxonomyRefresh, setTaxonomyRefresh] = useState(0);
+  const [detailDirty, setDetailDirty] = useState(false);
+  const listRequest = useRef(0);
+  const detailRequest = useRef(0);
   const [items, setItems] = useState<readonly Variant[]>([]);
   const [editor, setEditor] = useState<Editor>(() => emptyEditor(locale));
   const savedEditor = useRef(JSON.stringify(emptyEditor(locale)));
@@ -47,48 +70,69 @@ export function AdminContentEditor({ locale }: Readonly<{ locale: Locale }>) {
   }[locale];
 
   useEffect(() => {
-    if (JSON.stringify(editor) === savedEditor.current) return;
+    if (!detailDirty && JSON.stringify(editor) === savedEditor.current) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [editor]);
+  }, [editor, detailDirty]);
 
   function canLeaveEditor() {
     if (saving) return false;
-    return JSON.stringify(editor) === savedEditor.current || window.confirm(unsavedWarning);
+    return (!detailDirty && JSON.stringify(editor) === savedEditor.current) || window.confirm(unsavedWarning);
   }
 
   const loadItems = useCallback(async () => {
+    const request = ++listRequest.current;
     setLoading(true); setError("");
     try {
-      const response = await fetch(`/api/backend/content?kind=${filterKind}&locale=${filterLocale}`, { cache: "no-store" });
+      const filters = new URLSearchParams({ kind: filterKind, locale: filterLocale, page: String(page), pageSize: "25" });
+      if (filterStatus) filters.set("status", filterStatus);
+      if (search.trim()) filters.set("search", search.trim());
+      if (featured) filters.set("featured", "true");
+      if (taxonomyFilters.categories) filters.set("categoryId", taxonomyFilters.categories);
+      if (taxonomyFilters.tags) filters.set("tagId", taxonomyFilters.tags);
+      if (taxonomyFilters.series) filters.set("seriesId", taxonomyFilters.series);
+      const response = await fetch(`/api/backend/content?${filters}`, { cache: "no-store" });
       if (!response.ok) throw new Error("list_failed");
-      const result = await response.json() as Variant[];
-      if (!Array.isArray(result)) throw new Error("invalid_content_list");
-      setItems(result);
-    } catch { setItems([]); setError(text.unavailable); }
-    finally { setLoading(false); }
-  }, [filterKind, filterLocale, text.unavailable]);
+      const result = await response.json() as ContentPage<Variant>;
+      if (!Array.isArray(result.items)) throw new Error("invalid_content_list");
+      if (request !== listRequest.current) return;
+      setItems(result.items);
+      setHasMore(result.hasMore);
+    } catch { if (request === listRequest.current) { setItems([]); setError(text.unavailable); } }
+    finally { if (request === listRequest.current) setLoading(false); }
+  }, [filterKind, filterLocale, filterStatus, search, featured, taxonomyFilters, page, text.unavailable]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => { void loadItems(); }, 0);
+    const timer = window.setTimeout(() => { void loadItems(); }, 180);
     return () => window.clearTimeout(timer);
   }, [loadItems]);
 
-  async function selectItem(item: Variant) {
-    if (!canLeaveEditor()) return;
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.all(taxonomyKinds.map(kind => loadTaxonomy(kind, controller.signal))).then(([categories, tags, series]) => {
+      if (!controller.signal.aborted) setTaxonomyLists({ categories, tags, series });
+    }).catch(() => { if (!controller.signal.aborted) setTaxonomyLists({ categories: [], tags: [], series: [] }); });
+    return () => controller.abort();
+  }, [taxonomyRefresh]);
+
+  async function selectItem(item: Pick<Variant, "id" | "locale">, force = false) {
+    if (!force && !canLeaveEditor()) return;
+    const request = ++detailRequest.current;
     setError(""); setMessage(""); setPreview(null); setRevisions([]);
     try {
       const response = await fetch(`/api/backend/content/${item.id}/${item.locale}`, { cache: "no-store" });
       if (!response.ok) throw new Error("content_read_failed");
       const value = await response.json() as Variant & { body?: string; seoTitle?: string; seoDescription?: string };
-      const nextEditor: Editor = { id: item.id, kind: value.kind, locale: value.locale, slug: value.slug, status: value.status, title: value.title, summary: value.summary ?? "", body: value.body ?? "", seoTitle: value.seoTitle ?? "", seoDescription: value.seoDescription ?? "", imageAltText: value.imageAltText ?? "", isFeatured: value.isFeatured === true, featuredOrder: value.featuredOrder ?? 0, heroPrimaryActionLabel: value.heroPrimaryActionLabel ?? "", heroPrimaryActionHref: value.heroPrimaryActionHref ?? "", heroSecondaryActionLabel: value.heroSecondaryActionLabel ?? "", heroSecondaryActionHref: value.heroSecondaryActionHref ?? "", version: value.version, translation: false };
+      if (request !== detailRequest.current) return;
+      const nextEditor: Editor = { id: item.id, variantId: value.variantId, sharedVersion: value.sharedVersion, kind: value.kind, locale: value.locale, slug: value.slug, status: value.status, title: value.title, summary: value.summary ?? "", body: value.body ?? "", seoTitle: value.seoTitle ?? "", seoDescription: value.seoDescription ?? "", imageAltText: value.imageAltText ?? "", isFeatured: value.isFeatured === true, featuredOrder: value.featuredOrder ?? 0, heroPrimaryActionLabel: value.heroPrimaryActionLabel ?? "", heroPrimaryActionHref: value.heroPrimaryActionHref ?? "", heroSecondaryActionLabel: value.heroSecondaryActionLabel ?? "", heroSecondaryActionHref: value.heroSecondaryActionHref ?? "", version: value.version, translation: false };
       savedEditor.current = JSON.stringify(nextEditor);
       setEditor(nextEditor);
+      setDetailDirty(false);
     } catch { setError(text.unavailable); }
   }
 
-  function newContent() { if (!canLeaveEditor()) return; const nextEditor = emptyEditor(filterLocale, filterKind); savedEditor.current = JSON.stringify(nextEditor); setEditor(nextEditor); setPreview(null); setMessage(""); setError(""); setRevisions([]); }
+  function newContent() { if (!canLeaveEditor()) return; detailRequest.current++; setDetailDirty(false); const nextEditor = emptyEditor(filterLocale, filterKind); savedEditor.current = JSON.stringify(nextEditor); setEditor(nextEditor); setPreview(null); setMessage(""); setError(""); setRevisions([]); }
   async function csrf() {
     const response = await fetch("/api/backend/auth/csrf", { cache: "no-store" });
     if (!response.ok) throw new Error("csrf_unavailable");
@@ -97,7 +141,7 @@ export function AdminContentEditor({ locale }: Readonly<{ locale: Locale }>) {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setMessage("");
-    if (saving) return;
+    if (saving || (detailDirty && !window.confirm(unsavedWarning))) return;
     setSaving(true);
     try {
       const token = await csrf();
@@ -111,6 +155,8 @@ export function AdminContentEditor({ locale }: Readonly<{ locale: Locale }>) {
       const nextEditor = { ...editor, id: result.id ?? editor.id, version: result.version, translation: false };
       savedEditor.current = JSON.stringify(nextEditor);
       setEditor(nextEditor);
+      setDetailDirty(false);
+      if (nextEditor.id) await selectItem({ id: nextEditor.id, locale: nextEditor.locale }, true);
       setMessage(text.saved); await loadItems();
     } catch { setError(text.unavailable); }
     finally { setSaving(false); }
@@ -118,8 +164,8 @@ export function AdminContentEditor({ locale }: Readonly<{ locale: Locale }>) {
 
   async function transition(action: "publish" | "unpublish" | "archive" | "restore") {
     if (!editor.id || !editor.version) return;
-    if (!canLeaveEditor()) return;
-    setError(""); setMessage("");
+    if (!canLeaveEditor() || (action === "publish" && !window.confirm(cmsText(locale, "publishConfirm")))) return;
+    setError(""); setMessage(""); setSaving(true);
     try {
       const token = await csrf();
       const response = await fetch(`/api/backend/content/${editor.id}/${editor.locale}/${action}`, { method: "POST", headers: { "x-csrf-token": token, "if-match": `"${editor.version}"` }, cache: "no-store" });
@@ -130,8 +176,10 @@ export function AdminContentEditor({ locale }: Readonly<{ locale: Locale }>) {
       const nextEditor = { ...saved, status: result.status, version: result.version };
       savedEditor.current = JSON.stringify(nextEditor);
       setEditor(nextEditor);
+      await selectItem({ id: editor.id, locale: editor.locale }, true);
       setMessage(text.saved); await loadItems();
     } catch { setError(text.unavailable); }
+    finally { setSaving(false); }
   }
 
   async function loadRevisions() {
@@ -141,6 +189,18 @@ export function AdminContentEditor({ locale }: Readonly<{ locale: Locale }>) {
       if (!response.ok) throw new Error("revisions_failed");
       setRevisions(await response.json());
     } catch { setError(text.unavailable); }
+  }
+
+  async function restoreRevision(revision: Revision) {
+    if (!editor.id || !editor.version || !canLeaveEditor() || !window.confirm(cmsText(locale, "restoreConfirm"))) return;
+    setSaving(true); setError(""); setMessage("");
+    try {
+      await writeCms(`content/${editor.id}/${editor.locale}/revisions/${revision.id}/restore`, "POST", undefined, editor.version, editor.sharedVersion);
+      await selectItem({ id: editor.id, locale: editor.locale }, true);
+      setMessage(text.saved); await loadItems();
+    } catch (error) {
+      setError(error instanceof CmsRequestError ? cmsError(locale, error) : text.unavailable);
+    } finally { setSaving(false); }
   }
 
   async function createPreview() {
@@ -162,19 +222,38 @@ export function AdminContentEditor({ locale }: Readonly<{ locale: Locale }>) {
   return (
     <section className="admin-content-workspace" aria-label={text.title}>
       <header className="admin-toolbar">
-        <label>{text.kind}<select value={filterKind} onChange={(event) => setFilterKind(event.target.value as Kind)}><option>Page</option><option>Article</option><option>Project</option><option>Resource</option></select></label>
-        <label>{text.locale}<select value={filterLocale} onChange={(event) => setFilterLocale(event.target.value as Locale)}><option value="fa">fa</option><option value="en">en</option><option value="tr">tr</option></select></label>
+        <label>{text.kind}<select value={filterKind} onChange={(event) => { setPage(1); setFilterKind(event.target.value as Kind); }}><option>Page</option><option>Article</option><option>Project</option><option>Resource</option></select></label>
+        <label>{text.locale}<select value={filterLocale} onChange={(event) => { setPage(1); setFilterLocale(event.target.value as Locale); }}><option value="fa">fa</option><option value="en">en</option><option value="tr">tr</option></select></label>
+        <label>{text.status}<select value={filterStatus} onChange={event => { setPage(1); setFilterStatus(event.target.value as Status | ""); }}>
+          <option value="">{cmsText(locale, "all")}</option>
+          {(["Draft", "Review", "Published", "Archived"] as const).map(value => <option key={value} value={value}>{cmsText(locale, value)}</option>)}
+        </select></label>
+        <label>{cmsText(locale, "search")}<input type="search" value={search} maxLength={240} onChange={event => { setPage(1); setSearch(event.target.value); }} /></label>
+        {taxonomyKinds.map(kind => <label key={kind}>{cmsText(locale, kind)}
+          <select value={taxonomyFilters[kind]} onChange={event => { setPage(1); setTaxonomyFilters({ ...taxonomyFilters, [kind]: event.target.value }); }}>
+            <option value="">{cmsText(locale, "all")}</option>
+            {taxonomyLists[kind].map(row => <option key={row.id} value={row.id}>{taxonomyName(row, filterLocale)}</option>)}
+          </select>
+        </label>)}
+        <label className="account-checkbox"><input type="checkbox" checked={featured} onChange={event => { setPage(1); setFeatured(event.target.checked); }} />{cmsText(locale, "featured")}</label>
         <button className="account-secondary" type="button" onClick={newContent}>{text.new}</button>
       </header>
+      <AdminTaxonomy locale={locale} onChange={() => { setTaxonomyRefresh(value => value + 1); }} />
       <div className="admin-content-grid">
         <section className="admin-list" aria-label={text.title}>
           <h2>{text.title}</h2>
           {loading ? <p role="status">{text.loading}</p> : items.length === 0 ? <p>{error || text.empty}</p> : items.map((item) => <button type="button" className="admin-list-item" key={`${item.id}-${item.locale}`} onClick={() => void selectItem(item)}><strong>{item.title}</strong><span>{item.status} · {item.locale} · {item.slug}</span></button>)}
+          <div className="admin-actions">
+            <button type="button" className="account-secondary" disabled={loading || page === 1} onClick={() => setPage(value => value - 1)}>{cmsText(locale, "previous")}</button>
+            <span>{new Intl.NumberFormat(locale).format(page)}</span>
+            <button type="button" className="account-secondary" disabled={loading || !hasMore} onClick={() => setPage(value => value + 1)}>{cmsText(locale, "next")}</button>
+          </div>
         </section>
+        <div className="cms-panel">
         <form className="admin-editor-form" onSubmit={save}>
           <fieldset disabled={saving} style={{ display: "contents" }}>
-          <div className="admin-editor-heading"><h2>{editor.title || text.new}</h2>{editor.id && <button type="button" className="admin-text-button" onClick={() => { if (!canLeaveEditor()) return; setEditor((value) => ({ ...value, translation: true, locale: filterLocale, status: "Draft", title: "", slug: "", summary: "", body: "", seoTitle: "", seoDescription: "", imageAltText: "", isFeatured: false, featuredOrder: 0, heroPrimaryActionLabel: "", heroPrimaryActionHref: "", heroSecondaryActionLabel: "", heroSecondaryActionHref: "", version: undefined })); }}>{text.makeTranslation}</button>}</div>
-          <div className="admin-editor-controls"><label>{text.kind}<select disabled={Boolean(editor.id)} value={editor.kind} onChange={(event) => setEditor({ ...editor, kind: event.target.value as Kind })}><option>Page</option><option>Article</option><option>Project</option><option>Resource</option></select></label><label>{text.locale}<select disabled={Boolean(editor.id) && !editor.translation} value={editor.locale} onChange={(event) => setEditor({ ...editor, locale: event.target.value as Locale })}><option value="fa">fa</option><option value="en">en</option><option value="tr">tr</option></select></label><label>{text.status}<select disabled={readOnly} value={editor.status} onChange={(event) => setEditor({ ...editor, status: event.target.value as Status })}><option>Draft</option><option>Review</option>{editor.status === "Published" && <option>Published</option>}{editor.status === "Archived" && <option>Archived</option>}</select></label></div>
+          <div className="admin-editor-heading"><h2>{editor.title || text.new}</h2>{editor.id && <button type="button" className="admin-text-button" onClick={() => { if (!canLeaveEditor()) return; setDetailDirty(false); setEditor((value) => ({ ...value, translation: true, locale: locales[(locales.indexOf(value.locale) + 1) % locales.length], status: "Draft", title: "", slug: value.kind === "Page" && ["home", "about"].includes(value.slug) ? value.slug : "", summary: "", body: "", seoTitle: "", seoDescription: "", imageAltText: "", isFeatured: false, featuredOrder: 0, heroPrimaryActionLabel: "", heroPrimaryActionHref: "", heroSecondaryActionLabel: "", heroSecondaryActionHref: "", version: undefined })); }}>{text.makeTranslation}</button>}</div>
+          <div className="admin-editor-controls"><label>{text.kind}<select disabled={Boolean(editor.id)} value={editor.kind} onChange={(event) => setEditor({ ...editor, kind: event.target.value as Kind })}><option>Page</option><option>Article</option><option>Project</option><option>Resource</option></select></label><label>{text.locale}<select disabled={Boolean(editor.id) && !editor.translation} value={editor.locale} onChange={(event) => setEditor({ ...editor, locale: event.target.value as Locale })}><option value="fa">fa</option><option value="en">en</option><option value="tr">tr</option></select></label><label>{text.status}<select disabled={readOnly} value={editor.status} onChange={(event) => setEditor({ ...editor, status: event.target.value as Status })}><option value="Draft">{cmsText(locale, "Draft")}</option>{editor.id && !editor.translation && <option value="Review">{cmsText(locale, "Review")}</option>}{editor.status === "Published" && <option value="Published">{cmsText(locale, "Published")}</option>}{editor.status === "Archived" && <option value="Archived">{cmsText(locale, "Archived")}</option>}</select></label></div>
           <label>{text.titleField}<input required maxLength={240} value={editor.title} onChange={(event) => setEditor({ ...editor, title: event.target.value })} /></label>
           <label>{text.slug}<input required maxLength={180} pattern="[A-Za-z0-9_-]+" value={editor.slug} onChange={(event) => setEditor({ ...editor, slug: event.target.value })} /></label>
           <label>{text.summary}<textarea maxLength={1000} value={editor.summary} onChange={(event) => setEditor({ ...editor, summary: event.target.value })} rows={3} /></label>
@@ -204,9 +283,21 @@ export function AdminContentEditor({ locale }: Readonly<{ locale: Locale }>) {
           </div>
           {message && <p className="account-message" role="status">{message}</p>}{error && <p className="account-error" role="alert">{error}</p>}
           {preview && <section className="admin-private-preview"><h3>{text.previewLabel}</h3><h4>{preview.title}</h4><p>{preview.summary}</p><p className="admin-preview-body">{preview.body}</p></section>}
-          {revisions.length > 0 && <section className="admin-revisions"><h3>{text.revisions}</h3>{revisions.map((revision) => <details key={revision.id}><summary>{text.revision} · {new Date(revision.createdAt).toLocaleString(locale)}</summary><pre>{revision.snapshotJson}</pre></details>)}</section>}
+          {revisions.length > 0 && <section className="admin-revisions"><h3>{text.revisions}</h3>{revisions.map((revision) => <details key={revision.id}><summary>{revisionTitle(revision.snapshotJson) || text.revision} · {new Date(revision.createdAt).toLocaleString(locale)}</summary><button type="button" className="account-secondary" disabled={editor.status === "Published"} onClick={() => void restoreRevision(revision)}>{text.restore}</button></details>)}</section>}
           </fieldset>
         </form>
+        {editor.id && editor.version && !editor.translation && <AdminCmsDetails
+          key={`${editor.id}:${editor.locale}:${editor.version}:${editor.sharedVersion}`}
+          item={{ id: editor.id, version: editor.version, kind: editor.kind, slug: editor.slug, locale: editor.locale, status: editor.status, variantId: editor.variantId }}
+          locale={locale} onDirty={setDetailDirty}
+          confirmSwitch={() => JSON.stringify(editor) === savedEditor.current || window.confirm(unsavedWarning)}
+          onCommit={async () => {
+            if (!editor.id) return;
+            await selectItem({ id: editor.id, locale: editor.locale }, true);
+            setMessage(text.saved); await loadItems();
+          }}
+        />}
+        </div>
       </div>
     </section>
   );

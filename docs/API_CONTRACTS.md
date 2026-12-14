@@ -1,3 +1,40 @@
+# F1 Dynamic CMS Core
+
+## Current content API
+
+All paths below are relative to `/api/v1`. The current contracts in this section supersede the historical F1 checkpoint notes below.
+
+| Route | Methods | Access and response |
+| --- | --- | --- |
+| `/content` | GET, POST | AdminMfa. GET returns `{items,page,pageSize,hasMore}`. POST creates a Draft identity and locale. |
+| `/content/{id}/{locale}` | GET, POST, PUT | AdminMfa. GET returns the localized fields, aggregate and localized versions, and shared assignments from one snapshot. POST adds a Draft translation. PUT changes localized fields and permits Draft/Review transitions. |
+| `/content/{id}/shared` | PUT | AdminMfa. Full replacement of `{categoryId,seriesId,seriesOrder,tagIds,relatedContentIds}`. `If-Match` carries the aggregate version. |
+| `/content/{id}/{locale}/article` | GET, PUT | AdminMfa. GET returns `{version,sharedVersion,metadata}` with `{authorName,coverMediaId,references}`. PUT accepts the metadata object and uses the localized version. |
+| `/content/{id}/{locale}/structured` | GET, PUT | AdminMfa. GET returns `{version,sharedVersion,structured}`. PUT accepts `{home,about,project,resource}`, with only the matching member populated. It uses the localized version. |
+| `/content/{id}/{locale}/revisions` | GET | AdminMfa. Returns the most recent 100 snapshots with revision identity, actor, time and version. |
+| `/content/{id}/{locale}/revisions/{revisionId}/restore` | POST | AdminMfa. Requires the localized `If-Match`. Schema 1 also requires `If-Match-Shared` with the aggregate version. |
+| `/admin/taxonomy/{categories\|tags\|series}` | GET, POST | AdminMfa. GET returns an ordered array for the requested page. POST accepts `{names:[{locale,name}]}` and returns `{id,version}` with a routable Location. |
+| `/admin/taxonomy/{categories\|tags\|series}/{id}` | GET, PUT, DELETE | AdminMfa. GET returns `{id,version,names}` from a consistent snapshot. PUT replaces names and DELETE removes an unassigned identity. Both use the taxonomy version in `If-Match`. |
+| `/admin/media` | GET | AdminMfa. Returns `{items,page,pageSize,hasMore}`; defaults to 200 rows per page and accepts `publicImages=true` to select public, unarchived standalone images. |
+| `/public/{kind}/{locale}` | GET | Published records for the exact locale. Returns `{items,page,pageSize,hasMore}`. |
+| `/public/{kind}/{locale}/{slug}` | GET | Published detail for the exact locale. Adds `metadata` and `structured`; optional parts are null or empty. |
+
+Admin and public lists accept one-based `page`, `pageSize` (default 50, maximum 100), `search` (literal title or summary substring, maximum 240 characters), `categoryId`, `tagId`, `seriesId` and `featured`. The admin list also accepts `kind`, `locale` and `status`. Public order uses featured status, configured feature order, publication date and variant ID. Admin order uses update time and variant ID. The published server-side providers traverse all applicable pages for site listings, featured sections, sitemap and RSS. Offset pages describe the ordering at each request; unrelated concurrent edits can change membership between requests. Taxonomy list offsets that exceed the supported integer range return 400.
+
+Shared IDs and related ordering belong to the stable content identity. Body, SEO, author, cover and references belong to the locale; the publication and update times are maintained by the workflow. Canonical URLs continue to derive from the site's configured origin, locale and published slug. Shared taxonomy names are exact case-sensitive matches within an entity type and locale after trimming input. Category and Tag names allow up to 120 characters, Series names up to 240. A locale may appear once per request. Identical names across locales are allowed. Series preserves historical duplicate rows and rejects new or altered duplicate names under the editorial lock. Category and Tag also retain their database unique indexes.
+
+Home uses flat hero and CTA fields alongside the structured subtitle, profile introduction, contact action and ordered Hero/Profile/Projects/Articles/Resources/Contact sections. Its front page draws featured entries from published items with the feature flag for the same locale. Home and About use the reserved Page slugs `home` and `about`. About uses the localized body for biography and structured career, skill groups, education/certification/teaching and professional links. Project uses the case-study fields and an optional public cover. Recorded outcomes are editorial assertions. Resource metadata augments the existing resource-version relationship and shows the permitted current download. Public metadata includes localized taxonomy labels, public image URLs, safe external references and published related content in the same locale. Public responses omit storage keys and private/archived media. Actual download routes recheck visibility and publication.
+
+Unsafe requests require CSRF. Privileged writers acquire the existing transaction-scoped editorial lock before reading state. The transaction spans validation, reordering, writes, version changes, revision capture and audit. Structured edits return Review to Draft and change both version tokens. Shared and taxonomy changes protect published variants and return affected Review variants to Draft, updating appropriate locale versions and the aggregate version. Media visibility update and archive participate in the editorial lock used to check image eligibility at publication. An omitted or malformed required version returns 428. Expect 400 for invalid input, 404 for absent resources, and 409 for stale versions, publication-state guards, reference conflicts or unavailable snapshot references. The BFF preserves the CSRF and version headers and permits explicit methods and paths only.
+
+## Revision snapshots
+
+Schema 1 stores `SchemaVersion`, `Content`, `Shared`, `Article`, `Structured` and historical `PublishedAt`. It includes stable reference IDs and deterministic array order. It excludes media bytes, private storage keys, taxonomy translations and independently managed media/resource version records. Snapshot media references point to the existing identities. Shared assignment restoration changes those assignments for this identity only. Existing taxonomy and eligible cover/section media references are revalidated. Restoring a snapshot always writes a new Draft revision and audit record and preserves history. The caller must unpublish the current variant before restoration. Changed shared assignments also require other published translations to be unpublished. Legacy unversioned snapshots apply only the localized fields explicitly present in their original JSON. The API preserves newer fields omitted from that JSON.
+
+---
+
+# Historical F1 checkpoint notes
+
 ## F1.2A.3c taxonomy CRUD
 
 Admin endpoints under `/api/v1/admin/taxonomy/{categories|tags|series}` provide bounded page/pageSize list (pageSize max 100), detail, create, full translation replacement update and delete. Names accept one to three unique entries from `fa`, `en`, `tr`, each non-empty and at most 120 characters; duplicate locale/name values return validation errors or conflict. Create is AdminMfa/CSRF protected and rate limited. Update/delete require If-Match with taxonomy Version (428 missing/malformed, 409 stale). Every mutation uses the existing EditorialLockFilter and transaction-scoped lock. Updating an identity with published referencing content returns 409 `published_content_exists`; Review variants return to Draft with fresh variant and aggregate versions, revisions and audit in the same transaction. Delete returns 409 `taxonomy_referenced` while any assignment remains, regardless of publication. These routes expose admin data only.

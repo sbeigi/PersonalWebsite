@@ -1,3 +1,13 @@
+# F1 — بازیابی و پذیرش هستهٔ پویای CMS — 2026-12-10
+
+مبنای اجرا `b93cc612504e0526c7dc5158769daf976e4cb605` روی `main` با درخت کاری اولیهٔ پاک بود. دامنهٔ این اجرا طبق دستور مالک به F1 محدود است. سه عامل Luna به درخواست مالک روی محدوده‌های جداگانهٔ API، وب و آزمون/CI کار می‌کنند. این سند و قرارداد مشترک در اختیار هماهنگ‌کننده هستند.
+
+زمان‌بندی نوشتن آزمون MFA مطابق سقف فعلی ۸ درخواست در دقیقه اصلاح شد. اجرای مستقیم اولیه در PostgreSQL 17 هر سه CRUD، Location، قواعد نام و انتشار، تغییر توکن‌ها، CSRF و رد نقش غیرمجاز را گذراند. API، BFF، فرم‌های CMS و قالب‌های عمومی به قرارداد فرادادهٔ مقاله، محتوای ساختاریافته، pagination و snapshot نسخه‌دار متصل شده‌اند. هیچ migration در این اجرا اضافه نشده است.
+
+اجرای migration تازه و آزمون ارتقای داده کد خروجی صفر داشتند. آزمون مستقیم جدید ورود MFA، فرادادهٔ مقاله، انتشار ترجمه، روابط عمومی و لغو انتشار را گذرانده و بررسی‌های باقی‌مانده در حال اجرا هستند. بیلد، typecheck و ۲۴ تست وب با fixture گذشتند. گزارش شامل خروجی واقعی، پوشش‌ و محدودیت هر مرحله است. [گزارش پذیرش F1](F1_ACCEPTANCE_REPORT.md)
+
+فرمان آغاز Next.js متصل به API واقعی با `blocked by policy` رد شد. تلاش full-stack تا اولین SSR پیش رفت و با `ECONNREFUSED` متوقف شد. CI برای اجرای کامل آماده می‌شود و شواهد اجرای جدید آن هنوز موجود نیست. هیچ commit، push یا استقراری انجام نشده است.
+
 # F1.2A.3c - taxonomy CRUD implementation - 2026-12-10
 
 Baseline `b28657e1bbeb8c2769e27070152fa71b2d6520b`, clean tree. CI run 48567127394 verified both jobs successful. Added focused `TaxonomyEndpoints.cs`, registered at startup: bounded list, detail, create, localized full replacement update and delete for category, tag and series. All mutations require AdminMfa, rate limiting, CSRF middleware and the existing EditorialLockFilter. Uses taxonomy concurrency Version. Published assignments block update; Review variants are drafted with aggregate/variant versions bumped and revision/audit records written atomically. Referenced identities cannot be deleted. No persistence redesign or migration.

@@ -13,8 +13,17 @@ let apiUrl;
 let mediaUploadCalls = 0;
 let sitemapApiUnavailable = false;
 let homeFixturePublished = false;
+let paginationFixture = false;
 const resourceVariantId = "00000000-0000-4000-8000-000000000020";
 const resourceMediaId = "00000000-0000-4000-8000-000000000021";
+const mediaCatalog = Array.from({ length: 205 }, (_, index) => ({
+  id: `00000000-0000-4000-8000-${(index + 100).toString(16).padStart(12, "0")}`,
+  title: `Cover image ${index + 1}`,
+  visibility: "Public",
+  archivedAt: null,
+  contentType: "image/webp",
+  resourceContentVariantId: null,
+}));
 
 const smokeArticle = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -74,11 +83,25 @@ before(async () => {
       return;
     }
     if (url.pathname === "/api/v1/content" && request.method === "GET") {
-      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify([]));
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ items: [], page: 1, hasMore: false }));
+      return;
+    }
+    if (/^\/api\/v1\/(admin\/taxonomy\/(categories|tags|series)|content\/[0-9a-f-]{36}\/(shared|en\/(article|structured|revisions\/[0-9a-f-]{36}\/restore))|admin\/resources\/[0-9a-f-]{36}\/versions)/.test(url.pathname)) {
+      const result = { method: request.method, match: request.headers["if-match"], shared: request.headers["if-match-shared"] };
+      const taxonomyCreate = request.method === "POST" && url.pathname === "/api/v1/admin/taxonomy/categories";
+      const location = taxonomyCreate ? { location: `${url.pathname}/00000000-0000-4000-8000-000000000011` } : {};
+      response.writeHead(taxonomyCreate ? 201 : 200, { "content-type": "application/json", ...location }).end(JSON.stringify(result));
       return;
     }
     if (url.pathname === "/api/v1/admin/media" && request.method === "GET") {
-      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ items: [] }));
+      const publicImages = url.searchParams.get("publicImages") === "true";
+      const page = Number(url.searchParams.get("page") ?? 1);
+      const pageSize = Number(url.searchParams.get("pageSize") ?? 200);
+      const items = publicImages ? mediaCatalog : [];
+      const start = (page - 1) * pageSize;
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        items: items.slice(start, start + pageSize), page, pageSize, hasMore: start + pageSize < items.length,
+      }));
       return;
     }
     if (url.pathname === "/api/v1/admin/comments" && request.method === "GET") {
@@ -129,7 +152,18 @@ before(async () => {
       const items = editorialFixtures.filter((item) =>
         item.kind === kind && item.locale === locale && item.status === "Published",
       );
-      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ items }));
+      if (paginationFixture && kind === "Article" && locale === "fa") {
+        for (let index = 1; index <= 100; index++) items.push({
+          ...smokeArticle, id: `pagination-${index}`, slug: `pagination-${index}`, title: `Pagination fixture ${index}`, isFeatured: true,
+        });
+        items[0] = { ...items[0], isFeatured: true };
+      }
+      const page = Number(url.searchParams.get("page") ?? 1);
+      const pageSize = Number(url.searchParams.get("pageSize") ?? 50);
+      const end = page * pageSize;
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        items: items.slice(end - pageSize, end), page, hasMore: end < items.length,
+      }));
       return;
     }
     if (url.pathname.includes("/api/v1/public/")) {
@@ -483,4 +517,72 @@ test("BFF caps chunked upload bodies before upstream and permits bounded multipa
   });
   assert.equal(overflow.statusCode, 413);
   assert.equal(mediaUploadCalls, before + 1, "oversized request must not reach the API");
+});
+
+
+test("CMS BFF forwards approved methods and concurrency headers, and denies adjacent routes", async () => {
+  const id = "00000000-0000-4000-8000-000000000011";
+  const revision = "00000000-0000-4000-8000-000000000012";
+  const requests = [
+    ["admin/taxonomy/categories", "POST", 201],
+    [`admin/taxonomy/tags/${id}`, "PUT", 200],
+    [`admin/taxonomy/series/${id}`, "DELETE", 200],
+    [`content/${id}/shared`, "PUT", 200],
+    [`content/${id}/en/article`, "GET", 200],
+    [`content/${id}/en/structured`, "PUT", 200],
+    [`content/${id}/en/revisions/${revision}/restore`, "POST", 200],
+    [`admin/resources/${id}/versions`, "GET", 200],
+    ["admin/taxonomy/other", "POST", 404],
+    [`admin/taxonomy/categories/${id}`, "POST", 404],
+    [`content/${id}/shared`, "GET", 404],
+    [`content/${id}/en/structured/extra`, "PUT", 404],
+    [`content/${id}/xx/article`, "PUT", 404],
+    [`content/${id}/en/revisions/${revision}/restore`, "GET", 404],
+  ];
+  for (const [path, method, status] of requests) {
+    const response = await fetch(`${baseUrl}/api/backend/${path}`, {
+      method, redirect: "manual", headers: { "if-match": `"${id}"`, "if-match-shared": `"${revision}"` },
+    });
+    assert.equal(response.status, status, `${method} ${path}`);
+    if (status < 400) {
+      assert.deepEqual(await response.json(), { method, match: `"${id}"`, shared: `"${revision}"` });
+      assert.match(response.headers.get("cache-control"), /no-store/);
+    }
+    if (status === 201) assert.equal(response.headers.get("location"), `/api/backend/admin/taxonomy/categories/${id}`);
+  }
+});
+
+test("cover-picker media query returns public-image pages through the BFF", async () => {
+  for (const [page, firstTitle, hasMore] of [
+    [1, "Cover image 1", true],
+    [2, "Cover image 101", true],
+    [3, "Cover image 201", false],
+  ]) {
+    const response = await fetch(`${baseUrl}/api/backend/admin/media?page=${page}&pageSize=100&publicImages=true`);
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.page, page);
+    assert.equal(result.pageSize, 100);
+    assert.equal(result.hasMore, hasMore);
+    assert.equal(result.items[0].title, firstTitle);
+    assert.ok(result.items.every(item => item.visibility === "Public" && item.contentType.startsWith("image/")
+      && item.archivedAt === null && item.resourceContentVariantId === null));
+  }
+});
+
+
+test("published lists, featured content, sitemap and RSS consume pages after the first 100 entries", async () => {
+  paginationFixture = true;
+  try {
+    for (const [url, marker] of [
+      ["/fa/articles", "Pagination fixture 100"],
+      ["/fa", "Pagination fixture 100"],
+      ["/sitemap.xml", "/fa/articles/pagination-100"],
+      ["/feed.xml", "/fa/articles/pagination-100"],
+    ]) {
+      const response = await fetch(`${baseUrl}${url}`);
+      assert.equal(response.status, 200);
+      assert.ok((await response.text()).includes(marker), `Missing last page in ${url}`);
+    }
+  } finally { paginationFixture = false; }
 });

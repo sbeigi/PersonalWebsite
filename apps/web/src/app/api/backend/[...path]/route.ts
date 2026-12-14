@@ -41,6 +41,14 @@ function allowed(method: string, path: string[]) {
   if (/^auth\/sessions\/[0-9a-f-]{36}$/i.test(route)) return method === "DELETE";
   if (["auth/register", "auth/verify-email", "auth/login", "auth/login/2fa", "auth/logout", "auth/password/forgot", "auth/password/reset", "newsletter/subscribe", "newsletter/confirm", "newsletter/unsubscribe", "contact"].includes(route)) return method === "POST";
   if (route === "content") return method === "GET" || method === "POST";
+  const guid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+  const taxonomy = "admin/taxonomy/(categories|tags|series)";
+  if (new RegExp(`^${taxonomy}$`).test(route)) return method === "GET" || method === "POST";
+  if (new RegExp(`^${taxonomy}/${guid}$`, "i").test(route)) return ["GET", "PUT", "DELETE"].includes(method);
+  if (new RegExp(`^content/${guid}/shared$`, "i").test(route)) return method === "PUT";
+  if (new RegExp(`^content/${guid}/(fa|en|tr)/(article|structured)$`, "i").test(route)) return method === "GET" || method === "PUT";
+  if (new RegExp(`^content/${guid}/(fa|en|tr)/revisions/${guid}/restore$`, "i").test(route)) return method === "POST";
+  if (new RegExp(`^admin/resources/${guid}/versions$`, "i").test(route)) return method === "GET";
   if (route === "admin/comments") return method === "GET";
   if (route === "admin/comments/moderate-bulk") return method === "POST";
   if (route === "admin/contact" || route === "admin/newsletter") return method === "GET";
@@ -76,7 +84,7 @@ async function forward(request: NextRequest, context: RouteContext) {
 
   const target = new URL(`/api/v1/${path.map(encodeURIComponent).join("/")}${request.nextUrl.search}`, base);
   const headers = new Headers();
-  for (const name of ["accept", "content-type", "cookie", "origin", "x-csrf-token", "if-match", "range"]) {
+  for (const name of ["accept", "content-type", "cookie", "origin", "x-csrf-token", "if-match", "if-match-shared", "range"]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
@@ -103,6 +111,14 @@ async function forward(request: NextRequest, context: RouteContext) {
     for (const name of ["content-type", "content-disposition", "content-range", "accept-ranges", "x-content-type-options", "retry-after", "www-authenticate", "etag"]) {
       const value = upstream.headers.get(name);
       if (value) responseHeaders.set(name, value);
+    }
+    const location = upstream.headers.get("location");
+    if (upstream.status === 201 && location?.startsWith("/api/v1/")) {
+      const created = new URL(location, base);
+      const createdPath = created.pathname.slice("/api/v1/".length).split("/");
+      if (created.origin === base.origin && !created.search && !created.hash && allowed("GET", createdPath)) {
+        responseHeaders.set("location", `/api/backend/${createdPath.join("/")}`);
+      }
     }
     for (const cookie of upstream.headers.getSetCookie()) responseHeaders.append("set-cookie", cookie);
     return new NextResponse(upstream.body, { status: upstream.status, headers: responseHeaders });

@@ -1,3 +1,6 @@
+import { ContentLinks, ContentTaxonomy } from "@/components/public-content-metadata";
+import { publicMediaUrl } from "@/content/cms-contract";
+import { cmsText } from "@/i18n/cms-copy";
 import Link from "next/link";
 import type { Locale } from "@/i18n/locales";
 import { articleUiCopy } from "@/i18n/locales";
@@ -48,6 +51,8 @@ export function ArticleDetailTemplate({
     timeZone: "UTC",
   });
   const publishedDate = new Date(article.publishedAt);
+  const updatedDate = new Date(article.updatedAt ?? "");
+  const cover = publicMediaUrl(article.metadata?.cover);
 
   return (
     <main className="article-detail-page container" id="main">
@@ -60,9 +65,12 @@ export function ArticleDetailTemplate({
         <p className="article-detail-summary">{article.summary}</p>
         <div className="article-detail-meta">
           {Number.isFinite(publishedDate.getTime()) && <span><time dateTime={article.publishedAt}>{formatter.format(publishedDate)}</time></span>}
+          {Number.isFinite(updatedDate.getTime()) && article.updatedAt !== article.publishedAt && <span>{cmsText(locale, "updated")} <time dateTime={article.updatedAt}>{formatter.format(updatedDate)}</time></span>}
           <span>{new Intl.NumberFormat(locale).format(article.readingMinutes)} {copy.readingTime}</span>
           {article.author && <span>{article.author}</span>}
         </div>
+        <ContentTaxonomy locale={locale} metadata={article.metadata} />
+        {cover && <picture><img className="cms-cover" src={cover} alt={article.metadata?.coverAlt ?? article.imageAlt ?? ""} /></picture>}
       </header>
 
       <div className="article-reading-layout">
@@ -94,6 +102,7 @@ export function ArticleDetailTemplate({
           {article.blocks.map((block, index) => <ArticleBlockView block={block} locale={locale} key={`${block.type}-${index}`} />)}
         </article>
       </div>
+      <ContentLinks locale={locale} metadata={article.metadata} />
       <DiscussionPanel locale={locale} contentId={article.id} />
     </main>
   );

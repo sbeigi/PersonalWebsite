@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PersonalBranding.Api.Content;
 using PersonalBranding.Api.Identity;
+using PersonalBranding.Api.Features;
 using PersonalBranding.Api.Infrastructure;
 
 var connectionString = Environment.GetEnvironmentVariable("TEST_DATABASE_CONNECTION");
@@ -83,6 +84,20 @@ var item = new ContentItem
 
 db.Users.Add(user);
 db.ContentItems.Add(item);
+var legacyItem = new ContentItem { Kind = ContentKind.Article, OwnerId = userId, CreatedAt = now, UpdatedAt = now };
+var legacyVariant = new ContentVariant
+{
+    ContentItemId = legacyItem.Id, Locale = "en", Slug = $"legacy-{suffix}", Title = "Modern fixture title",
+    Body = "Modern body", SeoTitle = "Modern SEO must survive", AuthorName = "Fixture author", UpdatedAt = now
+};
+legacyItem.Variants.Add(legacyVariant);
+var legacyRevision = new ContentRevision
+{
+    ContentVariantId = legacyVariant.Id, Version = Guid.NewGuid(), CreatedAt = now.AddMinutes(-1),
+    SnapshotJson = JsonSerializer.Serialize(new { legacyVariant.Locale, legacyVariant.Slug, Title = "Legacy fixture title", Body = "Legacy body" })
+};
+db.ContentItems.Add(legacyItem);
+db.ContentRevisions.Add(legacyRevision);
 await db.SaveChangesAsync();
 
 Console.WriteLine(JsonSerializer.Serialize(new
@@ -90,6 +105,8 @@ Console.WriteLine(JsonSerializer.Serialize(new
     username = user.UserName,
     slug = item.Variants.Single().Slug,
     title = item.Variants.Single().Title,
-    bodyMarker = "F0 FULL STACK PUBLICATION MARKER"
+    bodyMarker = "F0 FULL STACK PUBLICATION MARKER",
+    legacyId = legacyItem.Id,
+    legacyRevisionId = legacyRevision.Id
 }));
 return 0;

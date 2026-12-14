@@ -85,7 +85,7 @@ jobs:
           TEST_DATABASE_CONNECTION: Host=127.0.0.1;Port=5433;Database=personalbranding_test;Username=personalbranding;Password=local-only-test;Pooling=false
       - run: dotnet run --project tests/EmailAdapterSmoke/EmailAdapterSmoke.csproj
       - run: dotnet run --project tests/MediaStorageSmoke/MediaStorageSmoke.csproj
-      - run: node --test tests/security-runner/safety.test.mjs
+      - run: node --test tests/security-runner/safety.test.mjs tests/editorial-write-pacer.test.mjs
       - run: dotnet build tests/FullStackSmoke/FullStackSmoke.csproj
       - run: node --test tests/full-stack-target-safety.test.mjs
       - run: node --test tests/full-stack-smoke-safety.test.mjs
@@ -93,10 +93,11 @@ jobs:
         id: seed
         run: |
           fixture="$(dotnet run --no-build --project tests/FullStackSmoke/FullStackSmoke.csproj)"
-          echo "$fixture" | jq .
           echo "username=$(echo "$fixture" | jq -r .username)" >> "$GITHUB_OUTPUT"
           echo "slug=$(echo "$fixture" | jq -r .slug)" >> "$GITHUB_OUTPUT"
           echo "title=$(echo "$fixture" | jq -r .title)" >> "$GITHUB_OUTPUT"
+          echo "legacy_id=$(echo "$fixture" | jq -r .legacyId)" >> "$GITHUB_OUTPUT"
+          echo "legacy_revision_id=$(echo "$fixture" | jq -r .legacyRevisionId)" >> "$GITHUB_OUTPUT"
         env:
           TEST_DATABASE_CONNECTION: Host=127.0.0.1;Port=5432;Database=personalbranding_test;Username=personalbranding;Password=local-only-test;Pooling=false
           FULLSTACK_TEST_MODE: '1'
@@ -116,6 +117,8 @@ jobs:
             Notifications__EnableRealEmailDelivery=false \
             Notifications__EnableLocalTestSink=false \
             Captcha__EnableTestVerifier=false \
+            Media__StorageRoot="$RUNNER_TEMP/personalwebsite-f1-media" \
+            Media__RequireUploadScan=false \
             dotnet apps/api/bin/Debug/net10.0/PersonalBranding.Api.dll >/tmp/personalwebsite-api.log 2>&1 &
           for attempt in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:5187/health/ready >/dev/null; then exit 0; fi
@@ -123,20 +126,11 @@ jobs:
           done
           cat /tmp/personalwebsite-api.log
           exit 1
-      - name: Test aggregate API with MFA
-        run: node tests/content-aggregate-api.mjs
-        env:
-          SECURITY_TEST_MODE: '1'
-          SECURITY_TEST_ENVIRONMENT: Testing
-          SECURITY_TEST_BASE_URL: http://127.0.0.1:5187/
-          SECURITY_TEST_MFA_ADMIN_USERNAME: cms-test-admin
-          SECURITY_TEST_MFA_ADMIN_PASSWORD: F0-Local-Only-Integration-Password-42!
-          FULLSTACK_TEST_USERNAME: ${{ steps.seed.outputs.username }}
-          FULLSTACK_TEST_PASSWORD: F0-Local-Only-Integration-Password-42!
       - run: npm run build
         working-directory: apps/web
       - name: Start Next.js and run full-stack checks
         env:
+          PUBLIC_SITE_URL: http://127.0.0.1:3187
           API_BASE_URL: http://127.0.0.1:5187
           FULLSTACK_TEST_PASSWORD: F0-Local-Only-Integration-Password-42!
           FULLSTACK_TEST_MODE: '1'
@@ -147,9 +141,23 @@ jobs:
           FULLSTACK_TEST_SLUG: ${{ steps.seed.outputs.slug }}
           FULLSTACK_TEST_TITLE: ${{ steps.seed.outputs.title }}
         run: |
-          nohup env API_BASE_URL="$API_BASE_URL" npm --prefix apps/web run start -- --hostname 127.0.0.1 --port 3187 >/tmp/personalwebsite-web.log 2>&1 &
+          nohup env API_BASE_URL="$API_BASE_URL" PUBLIC_SITE_URL="$PUBLIC_SITE_URL" npm --prefix apps/web run start -- --hostname 127.0.0.1 --port 3187 >/tmp/personalwebsite-web.log 2>&1 &
           for attempt in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:3187/en >/dev/null; then break; fi
             sleep 1
           done
           node tests/full-stack-integration.mjs || { cat /tmp/personalwebsite-web.log; cat /tmp/personalwebsite-api.log; exit 1; }
+      - name: Test F1 CMS with MFA, PostgreSQL and SSR
+        timeout-minutes: 20
+        run: node tests/content-aggregate-api.mjs || { cat /tmp/personalwebsite-web.log; cat /tmp/personalwebsite-api.log; exit 1; }
+        env:
+          SECURITY_TEST_MODE: '1'
+          SECURITY_TEST_ENVIRONMENT: Testing
+          SECURITY_TEST_BASE_URL: http://127.0.0.1:5187/
+          SECURITY_TEST_MFA_ADMIN_USERNAME: cms-test-admin
+          SECURITY_TEST_MFA_ADMIN_PASSWORD: F0-Local-Only-Integration-Password-42!
+          FULLSTACK_TEST_USERNAME: ${{ steps.seed.outputs.username }}
+          FULLSTACK_TEST_PASSWORD: F0-Local-Only-Integration-Password-42!
+          F1_TEST_WEB_BASE_URL: http://127.0.0.1:3187/
+          F1_TEST_LEGACY_ID: ${{ steps.seed.outputs.legacy_id }}
+          F1_TEST_LEGACY_REVISION_ID: ${{ steps.seed.outputs.legacy_revision_id }}

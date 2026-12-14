@@ -16,8 +16,8 @@ public static class MediaEndpoints
         var api = routes.MapGroup("/api/v1").WithTags("Media");
         api.MapGet("/admin/media", List).RequireAuthorization("AdminMfa");
         api.MapPost("/admin/media", Upload).RequireAuthorization("AdminMfa").RequireRateLimiting("write");
-        api.MapPut("/admin/media/{id:guid}", Update).RequireAuthorization("AdminMfa");
-        api.MapPost("/admin/media/{id:guid}/archive", Archive).RequireAuthorization("AdminMfa");
+        api.MapPut("/admin/media/{id:guid}", Update).RequireAuthorization("AdminMfa").AddEndpointFilter<EditorialLockFilter>();
+        api.MapPost("/admin/media/{id:guid}/archive", Archive).RequireAuthorization("AdminMfa").AddEndpointFilter<EditorialLockFilter>();
         api.MapGet("/admin/media/{id:guid}/download", DownloadPrivate).RequireAuthorization("AdminMfa");
         api.MapGet("/admin/resources/{contentVariantId:guid}/versions", ResourceVersions).RequireAuthorization("AdminMfa");
         api.MapGet("/public/media/{id:guid}", DownloadPublic).AllowAnonymous();
@@ -25,12 +25,24 @@ public static class MediaEndpoints
         api.MapGet("/public/resources/{contentVariantId:guid}/downloads/{mediaId:guid}", DownloadResource).AllowAnonymous();
     }
 
-    private static async Task<IResult> List(AppDbContext db, HttpContext ctx, CancellationToken ct)
+    private static async Task<IResult> List(int? page, int? pageSize, bool? publicImages,
+        AppDbContext db, HttpContext ctx, CancellationToken ct)
     {
         ctx.Response.Headers.CacheControl = "no-store";
-        var items = await db.MediaAssets.AsNoTracking().OrderByDescending(x => x.CreatedAt)
-            .Take(200).Select(x => new { x.Id, x.ResourceContentVariantId, x.VersionNumber, x.PreviousVersionId, x.Title, x.AltText, x.OriginalFilename, x.ContentType, x.Size, x.Sha256, x.License, x.Visibility, x.Version, x.CreatedAt, x.UpdatedAt, x.ArchivedAt, x.UploadedBy }).ToListAsync(ct);
-        return Results.Ok(new { items });
+        var currentPage = page ?? 1;
+        var limit = pageSize ?? 200;
+        var offset = ((long)currentPage - 1) * limit;
+        if (currentPage < 1 || limit is < 1 or > 200 || offset >= int.MaxValue)
+            return Results.BadRequest(new { error = "invalid_pagination" });
+
+        var query = db.MediaAssets.AsNoTracking();
+        if (publicImages == true)
+            query = query.Where(x => x.Visibility == "Public" && x.ArchivedAt == null
+                && x.ResourceContentVariantId == null && x.ContentType.StartsWith("image/"));
+        var rows = await query.OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
+            .Skip((int)offset).Take(limit + 1)
+            .Select(x => new { x.Id, x.ResourceContentVariantId, x.VersionNumber, x.PreviousVersionId, x.Title, x.AltText, x.OriginalFilename, x.ContentType, x.Size, x.Sha256, x.License, x.Visibility, x.Version, x.CreatedAt, x.UpdatedAt, x.ArchivedAt, x.UploadedBy }).ToListAsync(ct);
+        return Results.Ok(new { items = rows.Take(limit), page = currentPage, pageSize = limit, hasMore = rows.Count > limit });
     }
 
     private static async Task<IResult> Upload(HttpContext ctx, ClaimsPrincipal principal, AppDbContext db, ILocalMediaStorage storage, IConfiguration config, CancellationToken ct)
@@ -95,7 +107,7 @@ public static class MediaEndpoints
 
     private static async Task<IResult> Update(Guid id, MediaUpdateRequest req, HttpContext ctx, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct)
     {
-        if (req.Title.Trim().Length is < 1 or > 240 || req.License.Trim().Length is < 1 or > 200 || req.AltText?.Length > 500 || req.Visibility is not ("Draft" or "Public")) return Results.BadRequest(new { error = "invalid_media_metadata" });
+        if (req.Title?.Trim().Length is not (>= 1 and <= 240) || req.License?.Trim().Length is not (>= 1 and <= 200) || req.AltText?.Length > 500 || req.Visibility is not ("Draft" or "Public")) return Results.BadRequest(new { error = "invalid_media_metadata" });
         var row = await db.MediaAssets.FirstOrDefaultAsync(x => x.Id == id && x.ArchivedAt == null, ct); if (row is null) return Results.NotFound();
         if (req.Visibility == "Public" && row.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(req.AltText)) return Results.BadRequest(new { error = "public_image_alt_text_required" });
         if (!Guid.TryParse(ctx.Request.Headers.IfMatch.ToString().Trim('"'), out var expected)) return Results.StatusCode(428);
@@ -137,8 +149,10 @@ public static class MediaEndpoints
 
     private static async Task<IResult> DownloadPublic(Guid id, AppDbContext db, ILocalMediaStorage storage, HttpContext ctx, CancellationToken ct)
     {
-        var row = await db.MediaAssets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.ArchivedAt == null && x.Visibility == "Public", ct); if (row is null) return Results.NotFound();
-        if (row.ResourceContentVariantId is Guid resourceVariantId && !await IsPublishedResource(resourceVariantId, db, ct)) return Results.NotFound();
+        var row = await db.MediaAssets.AsNoTracking().Where(x => x.Id == id && x.ArchivedAt == null && x.Visibility == "Public")
+            .Where(x => x.ResourceContentVariantId == null || db.ContentVariants.Any(v => v.Id == x.ResourceContentVariantId
+                && v.Status == PublicationStatus.Published && v.ContentItem.Kind == ContentKind.Resource)).SingleOrDefaultAsync(ct);
+        if (row is null) return Results.NotFound();
         ctx.Response.Headers.CacheControl = "no-store"; ctx.Response.Headers.XContentTypeOptions = "nosniff";
         try
         {
@@ -153,6 +167,7 @@ public static class MediaEndpoints
     private static async Task<IResult> PublicResourceDownloads(Guid contentVariantId, AppDbContext db, HttpContext ctx, CancellationToken ct)
     {
         ctx.Response.Headers.CacheControl = "no-store";
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         if (!await IsPublishedResource(contentVariantId, db, ct)) return Results.NotFound();
         var items = await db.MediaAssets.AsNoTracking().Where(x => x.ResourceContentVariantId == contentVariantId && x.ArchivedAt == null && x.Visibility == "Public")
             .OrderByDescending(x => x.VersionNumber).Select(x => new { id = x.Id, x.Title, x.AltText, x.ContentType, x.Size, x.License, x.VersionNumber, download = $"/api/v1/public/resources/{contentVariantId}/downloads/{x.Id}" }).ToListAsync(ct);
@@ -162,8 +177,10 @@ public static class MediaEndpoints
     private static async Task<IResult> DownloadResource(Guid contentVariantId, Guid mediaId, AppDbContext db, ILocalMediaStorage storage, HttpContext ctx, CancellationToken ct)
     {
         ctx.Response.Headers.CacheControl = "no-store"; ctx.Response.Headers.XContentTypeOptions = "nosniff";
-        if (!await IsPublishedResource(contentVariantId, db, ct)) return Results.NotFound();
-        var row = await db.MediaAssets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == mediaId && x.ResourceContentVariantId == contentVariantId && x.Visibility == "Public" && x.ArchivedAt == null, ct);
+        var row = await db.MediaAssets.AsNoTracking()
+            .Where(x => x.Id == mediaId && x.ResourceContentVariantId == contentVariantId && x.Visibility == "Public" && x.ArchivedAt == null)
+            .Where(x => db.ContentVariants.Any(v => v.Id == contentVariantId
+                && v.Status == PublicationStatus.Published && v.ContentItem.Kind == ContentKind.Resource)).SingleOrDefaultAsync(ct);
         if (row is null) return Results.NotFound();
         try { var stream = await storage.OpenReadAsync(row.StorageKey, ct); return Results.File(stream, row.ContentType, SafeDownloadName(row), enableRangeProcessing: true); }
         catch (FileNotFoundException) { return Results.NotFound(); }

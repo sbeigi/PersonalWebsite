@@ -1,3 +1,7 @@
+## F1 handoff
+
+The active working tree is based on `b93cc612504e0526c7dc5158769daf976e4cb605`. Review the current [acceptance matrix](F1_ACCEPTANCE_REPORT.md), [API contract](API_CONTRACTS.md) and [fixture instructions](testing/README.md) before relying on older checkpoints. The full-stack CI lane requires a real Next.js process with the API origin and the seeded MFA/legacy fixtures. The local execution policy rejected the direct Next.js launch for that configuration. Current evidence distinguishes fixture web tests, real API tests, and unexecuted live-stack checks. Stop scope at F1.
+
 # F0-R handoff — 2026-12-09
 
 ## F0-R2 correction checkpoint — 2026-12-09
