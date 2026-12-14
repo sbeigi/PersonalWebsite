@@ -35,6 +35,8 @@ function allowed(method: string, path: string[]) {
   if (route === "auth/csrf") return method === "GET";
   if (route === "auth/me") return method === "GET" || method === "PATCH";
   if (route === "auth/notifications/preferences") return method === "GET" || method === "PUT";
+  if (route === "analytics/page-view") return method === "POST";
+  if (route === "admin/analytics/summary" || route === "admin/seo") return method === "GET";
   if (route === "auth/2fa/setup") return method === "POST";
   if (["auth/2fa/enable", "auth/2fa/disable"].includes(route)) return method === "POST";
   if (route === "auth/sessions") return method === "GET";
@@ -51,7 +53,7 @@ function allowed(method: string, path: string[]) {
   if (new RegExp(`^admin/resources/${guid}/versions$`, "i").test(route)) return method === "GET";
   if (route === "admin/comments") return method === "GET";
   if (route === "admin/comments/moderate-bulk") return method === "POST";
-  if (route === "admin/contact" || route === "admin/newsletter") return method === "GET";
+  if (route === "admin/contact" || route === "admin/contact/retention-preview" || route === "admin/newsletter") return method === "GET";
   if (/^admin\/contact\/[0-9a-f-]{36}$/i.test(route)) return method === "DELETE";
   if (/^admin\/comments\/[0-9a-f-]{36}\/moderate$/i.test(route)) return method === "POST";
   if (route === "admin/media") return method === "GET" || method === "POST";

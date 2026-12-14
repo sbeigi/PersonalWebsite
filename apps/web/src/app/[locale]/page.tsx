@@ -6,6 +6,7 @@ import { getPublicItem } from "@/content/api-provider";
 import { localizedMetadata } from "@/seo/metadata";
 import { connection } from "next/server";
 import type { Metadata } from "next";
+import { PageViewTracker } from "@/components/page-view-tracker";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
@@ -26,5 +27,5 @@ export default async function Home({
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const content = await getHomeContent(locale);
-  return <HomeTemplate locale={locale} content={content} available={content.available} />;
+  return <>{content.hero && <PageViewTracker kind="Page" locale={locale} slug="home" />}<HomeTemplate locale={locale} content={content} available={content.available} /></>;
 }

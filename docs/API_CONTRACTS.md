@@ -33,6 +33,16 @@ Schema 1 stores `SchemaVersion`, `Content`, `Shared`, `Article`, `Structured` an
 
 ---
 
+## Phase 2 private analytics and retention reads
+
+`POST /api/v1/analytics/page-view` is an anonymous, rate-limited write accepting `{kind,locale,slug}`. It records only the matching currently Published variant in the exact supported locale and returns 204; an unknown, Draft, Review, archived or unpublished locale/slug returns 404 without an event. Invalid kind, locale or slug returns 400. The API's global unsafe-request CSRF check still applies: the same-origin web tracker obtains a token from `/api/backend/auth/csrf` and sends it with the BFF POST. The event stores the content-variant identity and timestamp only; reports describe recorded view events, not unique visitors.
+
+`GET /api/v1/admin/analytics/summary?from=YYYY-MM-DD&to=YYYY-MM-DD` requires AdminMfa and returns `Cache-Control: no-store`. Dates are UTC, inclusive, default to today and the preceding 29 days, and may span at most 90 days. Invalid or reversed ranges return 400. `items` is ordered by descending event count and capped at 500; each row includes `contentVariantId` (localized variant, not stable content identity), `kind`, `locale`, `slug`, `title` and `observedPageViews`.
+
+`GET /api/v1/admin/seo` requires AdminMfa and returns a no-store inventory of currently Published variants only. Draft and unpublished locale variants are omitted.
+
+`GET /api/v1/admin/contact/retention-preview` requires AdminMfa and is no-store. It returns `{enabled,retentionDays,eligibleSoftDeletedCount,cutoffUtc}`. Retention is configured for 30–3650 days; invalid configuration returns 503. The preview does not delete contact records. The same-origin BFF allowlists this exact GET route.
+
 # Historical F1 checkpoint notes
 
 ## F1.2A.3c taxonomy CRUD

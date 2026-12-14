@@ -7,6 +7,9 @@ import { articleUiCopy } from "@/i18n/locales";
 import type { ArticleBlock, PublishedArticle } from "@/content/articles-provider";
 import { DiscussionPanel } from "@/components/discussion-panel";
 import { ArticleCode } from "@/components/article-code";
+import { ContentShare } from "@/components/content-share";
+import { PageViewTracker } from "@/components/page-view-tracker";
+import { publicSiteOrigin } from "@/seo/metadata";
 
 function ArticleBlockView({ block, locale }: Readonly<{ block: ArticleBlock; locale: Locale }>) {
   switch (block.type) {
@@ -53,9 +56,12 @@ export function ArticleDetailTemplate({
   const publishedDate = new Date(article.publishedAt);
   const updatedDate = new Date(article.updatedAt ?? "");
   const cover = publicMediaUrl(article.metadata?.cover);
+  const origin = publicSiteOrigin();
+  const canonicalUrl = origin ? new URL(`/${locale}/articles/${encodeURIComponent(article.slug)}`, origin).toString() : null;
 
   return (
     <main className="article-detail-page container" id="main">
+      <PageViewTracker kind="Article" locale={locale} slug={article.slug} />
       <nav className="article-breadcrumb" aria-label={copy.backToArticles}>
         <Link href={`/${locale}/articles`}>{copy.backToArticles}</Link>
       </nav>
@@ -103,6 +109,7 @@ export function ArticleDetailTemplate({
         </article>
       </div>
       <ContentLinks locale={locale} metadata={article.metadata} />
+      {canonicalUrl && <ContentShare locale={locale} canonicalUrl={canonicalUrl} />}
       <DiscussionPanel locale={locale} contentId={article.id} />
     </main>
   );

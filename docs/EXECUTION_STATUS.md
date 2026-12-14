@@ -1,3 +1,27 @@
+# وضعیت تحویل — ۱۴ دسامبر ۲۰۲۶
+
+مبنای `main` و `origin/main`، SHA `6b3aca1c7c6197a37d1bae8e569c481a3eb8f7f6` است. هر دو job در [Validate #49365319703](https://github.com/sbeigi/PersonalWebsite/actions/runs/49365319703) روی همین SHA موفق‌اند؛ نتیجه به تغییرات محلی نسبت داده نمی‌شود.
+
+## فاز ۱ — وضعیت پذیرش
+
+اصلاح‌های Sitemap/RSS و آزمون‌های وب موفق‌اند. PostgreSQL 17 تازه در WSL: `PostgresSmoke` با ۱۲ migration گذشت و `ContentPersistenceSmoke` روی پایگاه جدا آزمون ارتقا، هم‌زمانی و atomicity را گذراند. شواهد قبلی همین گزارش readiness API را ثبت کرده است. **باز:** در اجرای جاری، بررسی خودکار سیاست ابزار راه‌اندازی پس‌زمینهٔ API با `Start-Process` را رد کرد. یک checkout جداگانه فقط برای لحظه‌ای readiness API را بررسی کرد و پیش از اجرای هر گردش‌کار متوقف شد؛ FullStack روی API/Web یکپارچه و پذیرش MFA و انتشار/لغو انتشار از UI در مرورگر اجرا نشد. جزئیات در [گزارش پذیرش F1](F1_ACCEPTANCE_REPORT.md) است.
+
+## فاز ۲ — وضعیت محلی
+
+در checkoutهای مستقل Luna، حساب/گفت‌وگو بازبینی شد و نقص قطعی قابل اصلاحی پیدا نشد؛ Lifecycle پیش‌نمایش retention را در صندوق مدیر اضافه کرد؛ Analytics داشبورد خصوصی آمار/SEO، projection نام‌گذاری‌شده، ردیاب بازدید برای مسیرهای CMS منتشرشده و اشتراک canonical مقاله/پروژه را اضافه کرد. هماهنگ‌کننده BFF allowlistهای دقیق، لینک منوی ادمین، اتصال ردیاب به routeها، CSS و فراخوانی آزمون analytics در runner مشترک را یکپارچه کرد.
+
+روی درخت کاری یکپارچه: `npm ci`، web build/lint/typecheck، تست وب ۳۱/۳۱، regression ۵/۵، API build، EmailAdapterSmoke ۱۰ assertion، MediaStorageSmoke ۱۷، آزمون‌های security/pacer ۶/۶ و FullStack safety ۱۱/۱۱ سبز شدند؛ `npm audit --omit=dev` صفر آسیب‌پذیری داد. Smokeهای PostgreSQL 17 تازه در checkoutهای نقش analytics/lifecycle هم موفق بودند. **باز:** هیچ‌یک از جریان‌های Phase 2 (حساب/تأیید، نظر و moderation، تماس/خبرنامه، اعلان، dashboard analytics) روی API و مرورگر زندهٔ یکپارچه به‌طور کامل اجرا نشد. بررسی خودکار policy برای راه‌اندازی پس‌زمینه API رد صادر کرد؛ در checkout Lifecycle تنها یک بررسی readiness کوتاه انجام شد و پیش از هر گردش‌کار متوقف شد. هیچ commit/push/deploy انجام نشد و CI تغییرهای محلی در انتظار است.
+
+دو تغییر اسنادیِ پیشین در `docs/ExecutionPlan.md` و `docs/EXECUTION_STATUS.md` حفظ شدند؛ این گزارش و `F1_ACCEPTANCE_REPORT.md` به‌روز شدند. درخت کاری فعلی بر پایهٔ SHA مبنا تغییرات F1 و F2 محلی را دارد و هیچ‌کدام commit نشده‌اند.
+
+## بازبینی مستقل فاز ۲ — ۱۵ دسامبر ۲۰۲۶
+
+فاز ۲ همچنان باز است. روی درخت کاری فعلی، build وب و API، lint، آزمون‌های وب ۳۱/۳۱ و regression ۵/۵ و EmailAdapterSmoke موفق بودند. روی API واقعی در Testing و PostgreSQL 17 تازه، هر ۱۲ migration اجرا شد. آزمون مستقیم HTTP ثبت‌نام، تأیید ایمیل و بازیابی رمز با صندوق محلی، ثبت نظر Pending و پنهان ماندن آن، منع دسترسی Reader به moderation، تماس و صندوق خصوصی و پیش‌نمایش retention و حذف، خبرنامه تا تأیید و لغو اشتراک، و ثبت بازدید و گزارش خصوصی آمار/SEO موفق بود. مسیر نقش Moderator با MFA، تأیید و نمایش نظر و اعلان پاسخ، و پذیرش UI در مرورگر باز مانده‌اند.
+
+آزمون `runAnalyticsAcceptance` در runner مرحلهٔ CMS متغیرهای `FULLSTACK_TEST_SLUG` و `FULLSTACK_TEST_TITLE` را الزامی می‌داند. این دو در workflow فقط به step قبلی تزریق شده‌اند. شکست بدون این متغیرها در بازبینی بازتولید شد و با fixture درست، بخش آزمون API آمار گذشت. CI سبز فعلی همچنان متعلق به SHA مبناست. در JSON-LD وب، اتصال `sameAs` به لینک‌های حرفه‌ای تأییدشده نیز مشاهده نشد. این بازبینی کد محصول و workflow را تغییر نداد.
+
+اصلاح محلی CI: step آزمون CMS اکنون slug و عنوان مقالهٔ آزمایشی را از خروجی seeder دریافت می‌کند. اتصال متغیرها در YAML بررسی شد. پس از این تغییر، اجرای GitHub Actions روی نسخهٔ دارای تغییرات محلی هنوز انجام نشده است.
+
 # F1.2A.3b - transactional taxonomy isolation verified - 2026-12-14
 
 Baseline `6d0c062811bf337a9873d80fc12c59822d3b56b5`; actual checkout `b93cc612504e0526c7dc5158769daf976e4cb605` was clean at start and already contained the F1.2A.3b implementation and CI coverage. Preserved that implementation. The shared `EditorialLock` starts an explicit READ COMMITTED EF transaction and acquires PostgreSQL `pg_advisory_xact_lock` with stable signed bigint `0x5042434D53454449` before handler validation or entity reads. The endpoint filter keeps handler validation, mutation, SaveChanges and commit in that transaction; error results, exceptions and cancellation roll back/dispose it. It covers content create/translation/localized/shared updates, publish/unpublish/archive/archive restore/revision restore, taxonomy create/update/delete, and media upload/update/archive (media writes can alter public resource downloads or validate resource publication state). Media quota/resource-version locks are ordered after the editorial lock. Aggregate, localized and taxonomy optimistic concurrency remain enabled. Strengthened the integration test to wait until PostgreSQL reports the competing backend queued on this exact advisory lock before commit or cancellation; cancellation also asserts the second DbContext has no open transaction. No schema migration.

@@ -1,5 +1,6 @@
 import type { Locale } from "@/i18n/locales";
 import type { AboutPage } from "@/content/public-content-provider";
+import { PageViewTracker } from "@/components/page-view-tracker";
 
 const copy = {
   fa: {
@@ -32,6 +33,7 @@ export function ServicePageTemplate({
   const paragraphs = content?.paragraphs ?? [];
   return (
     <main className="content-page container" id="main">
+      {kind === "contact" && content && <PageViewTracker kind="Page" locale={locale} slug="contact" />}
       <header className="content-page-header"><p className="section-label">{title}</p><h1>{content?.title ?? title}</h1>{content?.introduction && <p className="content-page-summary">{content.introduction}</p>}</header>
       {paragraphs.length > 0 && <div className="content-page-prose">{paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>}
       {!content && kind === "contact" && <p className="content-empty-state">{text.contactUnavailable}</p>}

@@ -2,6 +2,24 @@
 
 مبنای اجرا `b93cc612504e0526c7dc5158769daf976e4cb605` روی شاخهٔ `main` با درخت کاری اولیهٔ پاک بود. دامنهٔ این گزارش F1 است. ۱۲ migration موجود حفظ شد.
 
+## اجرای هماهنگ‌شده — ۱۴ دسامبر ۲۰۲۶
+
+**وضعیت: باز.** مبنای سه checkout نقش‌ها و `origin/main` برابر `6b3aca1c7c6197a37d1bae8e569c481a3eb8f7f6` بود. نتیجهٔ Validate #49365319703 برای همان SHA در GitHub موفق است (هر دو job، frontend و backend؛ ۱۲ دقیقه و ۲ ثانیه). این CI پیش از اصلاح‌های محلی است و نتیجه‌اش به درخت کاری فعلی نسبت داده نمی‌شود.
+
+در بازبینی وب، دو نقص محدود پیدا و اصلاح شد: Sitemap مسیر `/about` را برای locale منتشرشده درج نمی‌کرد؛ RSS schemeهای غیر HTTP(S) در `PUBLIC_SITE_URL` را معتبر می‌پذیرفت. سه فایل وب تغییر کردند: `apps/web/src/app/sitemap.xml/route.ts`، `apps/web/src/app/feed.xml/route.ts` و `apps/web/tests/http-smoke.test.mjs`. `git apply --check` و `git diff --check` موفق شدند.
+
+روی checkout یکپارچهٔ فعلی، شامل تغییرهای F1 و F2، `npm ci`, build، lint، typecheck، تست وب (۳۱/۳۱) و regression (۵/۵) موفق شدند؛ audit وابستگی‌های production نیز ۰ آسیب‌پذیری گزارش کرد. build API بدون هشدار/خطا، build و اجرای EmailAdapterSmoke با ۱۰ assertion و MediaStorageSmoke با ۱۷ بررسی موفق شدند. آزمون‌های `editorial-write-pacer` و `security-runner/safety` تعداد ۶/۶، و دو مجموعهٔ ایمنی FullStack تعداد ۱۱/۱۱ را گذراندند. `node --check` برای runnerهای CMS و analytics و `git diff --check` نیز موفق شدند.
+
+**شواهد استک و محدودیت:** `PostgresSmoke` روی PostgreSQL 17 تازهٔ بدون volume در WSL، پورت 55432، با موفقیت ۱۲ migration را اعمال کرد. `ContentPersistenceSmoke` روی پایگاه تازهٔ مجزای PostgreSQL 17 در پورت 55433، fixtureهای ارتقا، هم‌زمانی و atomicity را گذراند. یک گزارش اجرای محلی پیشین در همین سند readiness API با ۲۰۰ را ثبت کرده است. در اجرای جاری، راه‌اندازی API با `Start-Process` توسط بررسی خودکار سیاست ابزار رد شد. در checkout جداگانهٔ Lifecycle یک راه‌اندازی foreground کوتاه فقط readiness را بررسی کرد و بلافاصله متوقف شد؛ هیچ گردش‌کار یا آزمون API/UI در آن اجرا نشد. API و Next.js به‌صورت یک استک جاری در checkout یکپارچه در دسترس نبودند، بنابراین `node tests/full-stack-integration.mjs`، `node tests/content-aggregate-api.mjs` و گردش‌کار مرورگر (ورود MFA، ذخیره و publish/unpublish از UI، و بررسی SSR/RSS/Sitemap قبل و بعد از تغییر در یک پردازش Next.js) اجرا نشدند. این تمایز را حفظ کنید: آزمون fixture و DB smoke به‌تنهایی پذیرش زندهٔ API/UI را ثابت نمی‌کنند.
+
+**اولین مانع و معیارهای باز:** PostgreSQL 17 و آزمون‌های migration/persistence اکنون محلی تأیید شده‌اند؛ مانع اجرای FullStack و مرورگر، رد سیاست ابزار برای راه‌اندازی API در اجرای جاری است. در نتیجه MFA/BFF واقعی و publish/unpublish از UI در مرورگر روی همان استک هنوز اثبات نشده‌اند. CI سبز فقط به SHA مبنا تعلق دارد؛ این تغییرهای محلی همچنان CI منتسب به همان نسخه ندارند. هیچ commit، push، deploy، migration محیط واقعی یا تغییر secret انجام نشد. تغییرات پیشین `docs/ExecutionPlan.md` و `docs/EXECUTION_STATUS.md` حفظ و گزارش‌های جاری به‌روز شدند.
+
+## بازبینی مستقل پس از اجرای هماهنگ‌شده
+
+**وضعیت پذیرش همچنان باز است.** روی درخت کاری دارای اصلاح‌های Sitemap و RSS، build وب، آزمون‌های وب ۲۵/۲۵، regression ۵/۵ و آزمون رسانه ۱۷/۱۷ دوباره موفق شدند. PostgreSQL 17 از طریق Docker در WSL در دسترس بود. روی دو پایگاه تازه و جدا، `PostgresSmoke` هر ۱۲ migration را اعمال کرد و `ContentPersistenceSmoke` ارتقای داده‌های نمونه، هم‌زمانی، اتمیک بودن تغییرات و آزاد شدن قفل را تأیید کرد. API در محیط Testing به PostgreSQL وصل شد و `/health/ready` پاسخ ۲۰۰ داد.
+
+راه‌اندازی Next.js با تنظیمات استک واقعی در اجرای محلی به دلیل رد فرمان توسط سیاست ابزار انجام نشد. بنابراین اجرای یکپارچهٔ محلی با وب واقعی و مسیر MFA، ذخیره، انتشار و لغو انتشار از UI در مرورگر همچنان باز است. [Validate #49365319703](https://github.com/sbeigi/PersonalWebsite/actions/runs/49365319703) هر دو job و stepهای PostgreSQL، FullStack و CMS/SSR را روی SHA مبنا `6b3aca1` گذرانده است. سه تغییر وب در درخت کاری هنوز CI همان نسخه را ندارند.
+
 ## ماتریس پذیرش
 
 | شناسه | پیاده‌سازی و شواهد | نتیجهٔ اجرا | محدودیت |

@@ -1,4 +1,5 @@
 import { runCmsAcceptance } from "./f1-cms-acceptance.mjs";
+import { runAnalyticsAcceptance } from "./analytics-acceptance.mjs";
 import { editorialWritePacer, isRateLimitedEditorialWrite } from "./editorial-write-pacer.mjs";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
@@ -97,6 +98,8 @@ const options = (method, version, json) => ({
   method, headers: { "X-CSRF-TOKEN": token, ...(version ? { "If-Match": `"${version}"` } : {}) }, json,
 });
 await runCmsAcceptance({ base, jar, token, pace, write, read, options, create });
+token = await csrf();
+await runAnalyticsAcceptance({ base, jar, create });
 async function createTaxonomy(segment) {
   const collection = `${taxonomyRoot}/${segment}`;
   const name = `.NET ${randomUUID()}`;

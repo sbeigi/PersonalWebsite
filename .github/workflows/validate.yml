@@ -158,6 +158,8 @@ jobs:
           SECURITY_TEST_MFA_ADMIN_PASSWORD: F0-Local-Only-Integration-Password-42!
           FULLSTACK_TEST_USERNAME: ${{ steps.seed.outputs.username }}
           FULLSTACK_TEST_PASSWORD: F0-Local-Only-Integration-Password-42!
+          FULLSTACK_TEST_SLUG: ${{ steps.seed.outputs.slug }}
+          FULLSTACK_TEST_TITLE: ${{ steps.seed.outputs.title }}
           F1_TEST_WEB_BASE_URL: http://127.0.0.1:3187/
           F1_TEST_LEGACY_ID: ${{ steps.seed.outputs.legacy_id }}
           F1_TEST_LEGACY_REVISION_ID: ${{ steps.seed.outputs.legacy_revision_id }}

@@ -82,6 +82,22 @@ before(async () => {
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ replyNotificationsEnabled: true }));
       return;
     }
+    if (url.pathname === "/api/v1/analytics/page-view" && request.method === "POST") {
+      response.writeHead(204).end();
+      return;
+    }
+    if (url.pathname === "/api/v1/admin/analytics/summary" && request.method === "GET") {
+      response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ metric: "observed_page_view_events_not_unique_visitors", items: [] }));
+      return;
+    }
+    if (url.pathname === "/api/v1/admin/seo" && request.method === "GET") {
+      response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ items: [] }));
+      return;
+    }
+    if (url.pathname === "/api/v1/admin/contact/retention-preview" && request.method === "GET") {
+      response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ enabled: false, retentionDays: 180, eligibleSoftDeletedCount: 0, cutoffUtc: "2026-01-01T00:00:00Z" }));
+      return;
+    }
     if (url.pathname === "/api/v1/content" && request.method === "GET") {
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ items: [], page: 1, hasMore: false }));
       return;
@@ -367,6 +383,8 @@ test("home reflects published fixture and removal without rebuilding", async () 
     assert.match(html, /Published home fixture/);
     assert.match(html, /Read fixture/);
     assert.match(html, /Portrait fixture alt/);
+    const sitemap = await (await fetch(`${baseUrl}/sitemap.xml`)).text();
+    assert.match(sitemap, /https:\/\/personalwebsite\.example\.test\/fa\/about/);
   } finally {
     homeFixturePublished = false;
   }
@@ -374,8 +392,8 @@ test("home reflects published fixture and removal without rebuilding", async () 
   assert.doesNotMatch(html, /Published home fixture|Read fixture|Portrait fixture alt/);
 });
 
-test("sitemap returns 503 when PUBLIC_SITE_URL is missing or invalid", async () => {
-  for (const origin of ["", "not-a-url"]) {
+test("sitemap and RSS return 503 when PUBLIC_SITE_URL is missing or not HTTP(S)", async () => {
+  for (const origin of ["", "not-a-url", "ftp://personalwebsite.example.test"]) {
     const portServer = createServer();
     await new Promise((resolve) => portServer.listen(0, "127.0.0.1", resolve));
     const { port } = portServer.address();
@@ -401,6 +419,9 @@ test("sitemap returns 503 when PUBLIC_SITE_URL is missing or invalid", async () 
       assert.equal(response.status, 503);
       assert.match(response.headers.get("cache-control") ?? "", /no-store/);
       assert.match(response.headers.get("x-robots-tag") ?? "", /noindex/);
+      const feedResponse = await fetch(`http://127.0.0.1:${port}/feed.xml`);
+      assert.equal(feedResponse.status, 503);
+      assert.match(feedResponse.headers.get("cache-control") ?? "", /no-store/);
     } finally {
       server.kill();
     }
@@ -460,6 +481,30 @@ test("BFF permits session revocation without exposing unrelated routes", async (
   const path = "/api/backend/auth/sessions/00000000-0000-4000-8000-000000000012";
   assert.equal((await fetch(`${baseUrl}${path}`, { method: "DELETE" })).status, 204);
   assert.equal((await fetch(`${baseUrl}${path}`, { method: "POST" })).status, 404);
+});
+
+test("BFF allows only the analytics write and private Admin analytics reads", async () => {
+  const view = await fetch(`${baseUrl}/api/backend/analytics/page-view`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ kind: "Article", locale: "en", slug: "published-test" }),
+  });
+  assert.equal(view.status, 204);
+  assert.equal((await fetch(`${baseUrl}/api/backend/analytics/page-view`)).status, 404);
+
+  const summary = await fetch(`${baseUrl}/api/backend/admin/analytics/summary?from=2026-01-01&to=2026-01-31`);
+  assert.equal(summary.status, 200);
+  assert.equal((await summary.json()).metric, "observed_page_view_events_not_unique_visitors");
+  assert.equal((await fetch(`${baseUrl}/api/backend/admin/analytics/summary`, { method: "POST" })).status, 404);
+  assert.equal((await fetch(`${baseUrl}/api/backend/admin/seo`)).status, 200);
+  assert.equal((await fetch(`${baseUrl}/api/backend/admin/seo`, { method: "DELETE" })).status, 404);
+});
+
+test("BFF exposes only the private contact retention preview read", async () => {
+  const response = await fetch(`${baseUrl}/api/backend/admin/contact/retention-preview`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { enabled: false, retentionDays: 180, eligibleSoftDeletedCount: 0, cutoffUtc: "2026-01-01T00:00:00Z" });
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal((await fetch(`${baseUrl}/api/backend/admin/contact/retention-preview`, { method: "DELETE" })).status, 404);
 });
 
 test("resource download forwards range and security headers", async () => {

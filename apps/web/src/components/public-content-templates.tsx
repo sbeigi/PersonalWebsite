@@ -8,11 +8,15 @@ import { publicPageCopy } from "@/content/public-content-provider";
 import { DiscussionPanel } from "@/components/discussion-panel";
 import { SearchableEntries } from "@/components/searchable-entries";
 import { ResourceDownloads } from "@/components/resource-downloads";
+import { ContentShare } from "@/components/content-share";
+import { PageViewTracker } from "@/components/page-view-tracker";
+import { publicSiteOrigin } from "@/seo/metadata";
 
 export function AboutTemplate({ locale, content }: Readonly<{ locale: Locale; content: AboutPage | null }>) {
   const copy = publicPageCopy[locale];
   return (
     <main className="content-page container" id="main">
+      {content && <PageViewTracker kind="Page" locale={locale} slug="about" />}
       <header className="content-page-header"><p className="section-label">{copy.about[locale]}</p><h1>{content?.title ?? copy.about[locale]}</h1></header>
       {content ? <div className="content-page-prose">{content.introduction && <p>{content.introduction}</p>}{content.paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div> : <p className="content-empty-state">{copy.aboutUnavailable[locale]}</p>}
       {content?.about && <AboutDetails locale={locale} about={content.about} />}
@@ -44,8 +48,14 @@ export function PublicEntryTemplate({
   const title = publicPageCopy[locale][kind][locale];
   const cover = publicMediaUrl(entry.metadata?.cover);
   const download = publicMediaUrl(entry.structured?.download?.download);
+  const pageViewKind = kind === "projects" ? "Project" : "Resource";
+  const origin = publicSiteOrigin();
+  const canonicalUrl = kind === "projects" && origin
+    ? new URL(`/${locale}/projects/${encodeURIComponent(entry.slug)}`, origin).toString()
+    : null;
   return (
     <main className="content-page container" id="main">
+      <PageViewTracker kind={pageViewKind} locale={locale} slug={entry.slug} />
       <nav className="content-breadcrumb" aria-label={title}><Link href={`/${locale}/${kind}`}>{title}</Link></nav>
       <header className="content-page-header"><p className="section-label">{title}</p><h1>{entry.title}</h1><p className="content-page-summary">{entry.summary}</p></header>
       <ContentTaxonomy locale={locale} metadata={entry.metadata} />
@@ -62,6 +72,7 @@ export function PublicEntryTemplate({
         {entry.structured.resource.attribution && <><dt>{cmsText(locale, "attribution")}</dt><dd>{entry.structured.resource.attribution}</dd></>}
       </dl>}
       <ContentLinks locale={locale} metadata={entry.metadata} />
+      {canonicalUrl && <ContentShare locale={locale} canonicalUrl={canonicalUrl} />}
       {kind === "resources" && (entry.structured !== undefined
         ? entry.structured?.download && download && <section className="content-page-prose">
           <h2>{entry.structured.download.title}</h2>

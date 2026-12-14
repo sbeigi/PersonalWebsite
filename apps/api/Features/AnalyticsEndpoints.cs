@@ -35,10 +35,21 @@ public static class AnalyticsEndpoints
         if (start > end || end.DayNumber - start.DayNumber > 89) return Results.BadRequest(new { error = "date_range_must_be_1_to_90_days" });
         var fromUtc = new DateTimeOffset(start.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
         var untilUtc = new DateTimeOffset(end.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-        var rows = await db.PageViewEvents.AsNoTracking().Where(x => x.ViewedAt >= fromUtc && x.ViewedAt < untilUtc)
+        var pageViews = db.PageViewEvents.AsNoTracking().Where(x => x.ViewedAt >= fromUtc && x.ViewedAt < untilUtc)
             .GroupBy(x => x.ContentVariantId)
-            .Select(g => new { contentVariantId = g.Key, observedPageViews = g.LongCount() })
-            .OrderByDescending(x => x.observedPageViews).Take(500).ToListAsync(ct);
+            .Select(g => new { ContentVariantId = g.Key, ObservedPageViews = g.LongCount() })
+            .OrderByDescending(x => x.ObservedPageViews).Take(500);
+        var rows = await (from view in pageViews
+            join variant in db.ContentVariants.AsNoTracking() on view.ContentVariantId equals variant.Id
+            select new
+            {
+                contentVariantId = view.ContentVariantId,
+                kind = variant.ContentItem.Kind.ToString(),
+                variant.Locale,
+                variant.Slug,
+                variant.Title,
+                observedPageViews = view.ObservedPageViews
+            }).ToListAsync(ct);
         return Results.Ok(new { from = start, to = end, metric = "observed_page_view_events_not_unique_visitors", items = rows });
     }
 
