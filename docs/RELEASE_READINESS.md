@@ -1,3 +1,27 @@
+# Phase 3 — Local owner review candidate — 2026-12-15
+
+**Baseline:** `main` / `origin/main` at `b31b217f5273ad29cf5e7cb933e03c00a4a10e4b`. GitHub [Validate #49402059115](https://github.com/sbeigi/PersonalWebsite/actions/runs/49402059115) passed both frontend and backend jobs on that exact SHA, including PostgreSQL 17 migration/persistence, full-stack integration, CMS/MFA/SSR and analytics acceptance.
+
+**Local candidate changes:** On the same baseline, the Persian/English/Turkish Home now preserves its localized unavailable state, safe canonical and `noindex` metadata when the API is unavailable; the visible identity text supplies the link's accessible name. Regressions are covered by the web HTTP suite. Local build, lint, typecheck, 33/33 web tests, 5/5 regression tests and `git diff --check` passed.
+
+| Gate | Result | Evidence / limit |
+| --- | --- | --- |
+| CI on baseline SHA | PASS | Both jobs in Validate #49402059115 succeeded. This does not cover the uncommitted local QA fixes. |
+| FullStack and CMS | PASS in CI | PostgreSQL 17, fixtures, API readiness, full-stack journey and CMS/MFA/SSR test step succeeded. |
+| Local security HTTP | PASS, scoped | 6/6 `security-runner` scenarios; 3 synthetic contact probes. No real delivery. |
+| Web build and tests | PASS locally | Production build, lint, typecheck, tests 33/33, regression 5/5. |
+| Browser responsive | PASS, scoped | Chrome 158: 135 API-unavailable observations across 27 URLs and five widths; no horizontal overflow. 12 post-fix observations also had none. API 503s are reported separately, not counted as content coverage. |
+| Keyboard / axe | PASS, scoped | Ten Tab samples showed visible in-viewport focus. axe-core 4.14.1: no violations in 10 representative cases after fixes; automated color-contrast remained incomplete on three noted cases. Reduced motion was inspected in CSS only. |
+| Lighthouse | NOT RUN | Lighthouse CLI was unavailable. |
+| Published-content browser walkthrough | NOT RUN | Starting the fixture-connected Next.js process was blocked by execution policy. CI HTTP/SSR evidence remains distinct from browser evidence. |
+| Fresh Compose and readiness | PASS | Isolated WSL Compose stack; migrations completed; liveness, readiness and web returned 200. |
+| Backup and restore | PASS, synthetic | Custom PostgreSQL dump restored to a distinct fresh PostgreSQL 17.12 target. API, SSR, synthetic PDF and old test session with restored key ring passed. |
+| Production delivery / launch | NOT READY | Real email/SMS, Production credentials/key-at-rest protection, owner-approved public content, public deployment and final visual/content review remain outside this authorization. |
+
+The detailed startup, backup, restore and rollback procedure is in [OPERATIONS.md](OPERATIONS.md). Full run evidence and remaining acceptance gaps are in [EXECUTION_STATUS.md](EXECUTION_STATUS.md). Local QA/documentation changes are uncommitted, were not pushed, and have no CI run yet. Public release is not authorized by this report.
+
+---
+
 # F0-R — وضعیت آمادگی مهندسی — ۲۰۲۶-۱۲-۰۹
 
 این ثبت F0-R روی HEAD اولیه `ed8525280a14441ec4758de22dec88163534e644` است؛ هیچ commit یا push انجام نشده. F0-R فقط زیرساخت و شواهد محلی را ثبت می‌کند و تأیید انتشار نیست. اجرای F1 تا ممیزی مستقل ممنوع است.

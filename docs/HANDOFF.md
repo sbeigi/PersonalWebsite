@@ -1,3 +1,50 @@
+# بستهٔ تحویل فاز ۳ — کاندید محلی برای بازبینی — ۱۵ دسامبر ۲۰۲۶
+
+## نسخه و وضعیت
+
+- مبنای `main` و `origin/main`: `b31b217f5273ad29cf5e7cb933e03c00a4a10e4b`.
+- [GitHub Validate #49402059115](https://github.com/sbeigi/PersonalWebsite/actions/runs/49402059115): هر دو job روی همین SHA موفق‌اند، شامل migration و persistence PostgreSQL 17، FullStack و CMS/MFA/SSR.
+- تغییر محلی کاندید در سه فایل وب: fallback محلی Home در قطعی API و metadata امن، نام accessible از متن هویت، و regression سه‌زبانه. build/lint/typecheck، تست وب ۳۳/۳۳ و regression ۵/۵ گذشتند.
+- درخت کار اصلی تغییرات محلی دارد؛ commit، push و deploy انجام نشده‌اند. CI بالا فقط روی SHA مبنا اجرا شده است.
+- وضعیت: مناسب بازبینی محلی مالک؛ **انتشار عمومی و ارسال واقعی مجاز نیست**.
+
+## اجرای محلی
+
+برای ابزار و وضعیت واقعی PostgreSQL، به [راهنمای عملیات](OPERATIONS.md) رجوع کنید. خلاصهٔ اجرای Compose در PowerShell از ریشهٔ مخزن:
+
+```powershell
+$env:LOCAL_DB_PASSWORD = '<رمز یک‌بارمصرف محلی>'
+$env:LOCAL_SUBNET = '172.31.214.0/24' # ابتدا تداخل شبکه را بررسی و در صورت نیاز عوض کنید
+$env:LOCAL_WEB_IP = '172.31.214.10'
+$env:LOCAL_API_IP = '172.31.214.20'
+wsl.exe -e sh -lc "cd /mnt/s/Projects/PersonalWebsite && LOCAL_DB_PASSWORD='$env:LOCAL_DB_PASSWORD' LOCAL_SUBNET='$env:LOCAL_SUBNET' LOCAL_WEB_IP='$env:LOCAL_WEB_IP' LOCAL_API_IP='$env:LOCAL_API_IP' DATABASE_MIGRATE_ON_STARTUP=true docker compose -p personalwebsite-local up --build -d"
+```
+
+فقط برای پایگاه تازه از `DATABASE_MIGRATE_ON_STARTUP=true` استفاده کنید. آدرس‌ها loopback هستند: وب `http://127.0.0.1:3187`، API health `http://127.0.0.1:5187/health/ready`، PostgreSQL پورت `54329`. توقف معمولی با `docker compose ... down` volumeها را نگه می‌دارد؛ `down -v` اجرا نکنید. برنامهٔ دستورهای کامل، backup/restore و rollback در `OPERATIONS.md` است.
+
+## جریان‌های تأییدشده
+
+- CI پوش‌شده روی SHA بالا: هر دو job سبز؛ FullStack، PostgreSQL و CMS/MFA/SSR.
+- API محلی در Testing: `security-runner` ۶/۶؛ contact inbox فقط با دادهٔ ساختگی و حالت `inbox-only`.
+- backup/restore روی پایگاه و رسانه و کلید ساختگی: مقالهٔ منتشرشده، PDF ۳۵ بایتی، SSR و اعتبار نشست پس از بازیابی key ring تأیید شدند.
+- مرورگر Chrome 158: ۱۳۵ اندازه‌گیری در پنج عرض بدون overflow افقی؛ ۱۰ حالت axe بدون violation پس از اصلاح. این ممیزی به API fixture وصل نبود و جایگزین تأیید مرورگر روی محتوای منتشرشده نیست.
+- یک فایل Data Protection ساختگی از runner در `C:\Users\Siavash\AppData\Local\Temp\personalwebsite-phase3-ci\keys` باقی مانده است؛ پاک‌سازی بازگشتی آن توسط سیاست اجرا رد شد و با روش دیگری تکرار نشد. فایل Production نیست.
+
+## بازمانده و بازبینی مالک
+
+1. ممیزی مرورگر Home/About/مقاله/پروژه/منبع/فرم/Admin روی محتوای منتشرشدهٔ fixture در اجرای جاری به علت رد سیاست راه‌اندازی frontend متصل به API انجام نشد.
+2. سنجش کامل contrast و Lighthouse اجرا نشد؛ رنگ در Home فارسی روشن/تیره و Admin ترکی به بررسی دستی نیاز دارد؛ reduced-motion فقط از روی CSS دیده شد.
+3. provider و کلید Production برای CAPTCHA/email/SMS، حفاظت certificate-based برای کلیدها، تأیید متن/ترجمه و مجوز ادعاهای عمومی و تصمیم انتشار خارج از این اجرا هستند. ایمیل/SMS واقعی ارسال نشد.
+4. Docker یک توقف سراسری ناخواسته برای همهٔ کانتینرهای فعال را گزارش کرد؛ منابع فاز ۳ دوباره فقط با نام دقیق پروژهٔ خودمان اجرا و سپس پاک شدند. جزئیات در runbook ثبت است.
+
+## فایل‌های تغییریافته
+
+- وب: `apps/web/src/app/[locale]/page.tsx`, `apps/web/src/components/site-shell.tsx`, `apps/web/tests/http-smoke.test.mjs`.
+- عملیات: `docs/OPERATIONS.md`.
+- گزارش: `docs/EXECUTION_STATUS.md`, `docs/RELEASE_READINESS.md`, `docs/RELEASE_READINESS_FA.md`, `docs/HANDOFF.md`.
+
+---
+
 ## F1 handoff
 
 The active working tree is based on `b93cc612504e0526c7dc5158769daf976e4cb605`. Review the current [acceptance matrix](F1_ACCEPTANCE_REPORT.md), [API contract](API_CONTRACTS.md) and [fixture instructions](testing/README.md) before relying on older checkpoints. The full-stack CI lane requires a real Next.js process with the API origin and the seeded MFA/legacy fixtures. The local execution policy rejected the direct Next.js launch for that configuration. Current evidence distinguishes fixture web tests, real API tests, and unexecuted live-stack checks. Stop scope at F1.

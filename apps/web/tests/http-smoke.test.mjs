@@ -383,6 +383,30 @@ test("sitemap returns an uncached 503 when the content API is unavailable", asyn
   }
 });
 
+test("home keeps its localized unavailable state and safe metadata when the content API is unavailable", async () => {
+  sitemapApiUnavailable = true;
+  try {
+    for (const [locale, direction, title, unavailable] of [
+      ["fa", "rtl", "خانه", "خدمت محتوای در دسترس نیست"],
+      ["en", "ltr", "Home", "The content service is unavailable. Please try again later."],
+      ["tr", "ltr", "Ana sayfa", "İçerik hizmeti kullanılamıyor. Lütfen daha sonra tekrar deneyin."],
+    ]) {
+      const response = await fetch(`${baseUrl}/${locale}`);
+      assert.equal(response.status, 200, locale);
+      const html = await response.text();
+      assert.match(html, new RegExp(`<html[^>]+lang="${locale}"[^>]+dir="${direction}"`), locale);
+      assert.match(html, new RegExp(`<title>${title}</title>`), locale);
+      assert.match(html, /name="robots"[^>]+noindex/, locale);
+      assert.match(html, new RegExp(unavailable.replace(/[.*+?^${}()|[\\]\\]/g, "\\$&")), locale);
+      assert.match(html, /<main[^>]+id="main"/, locale);
+      assert.match(html, new RegExp(`rel="canonical" href="https:\\/\\/personalwebsite\\.example\\.test\\/${locale}"`), locale);
+      assert.doesNotMatch(html, /This page couldn.t load/, locale);
+    }
+  } finally {
+    sitemapApiUnavailable = false;
+  }
+});
+
 test("home reflects published fixture and removal without rebuilding", async () => {
   homeFixturePublished = true;
   try {

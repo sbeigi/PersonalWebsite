@@ -30,7 +30,7 @@ export function SiteShell({ locale, initialTheme, children }: Props) {
     <div className="site-frame">
       <a className="skip-link" href="#main">{copy.skip}</a>
       <header className="site-header">
-        <Link className="identity" href={`/${locale}`} aria-label="SM">
+        <Link className="identity" href={`/${locale}`}>
           <span className="monogram" aria-hidden="true">SM</span>
           <span className="identity-name">Siavash Mohammadi</span>
         </Link>

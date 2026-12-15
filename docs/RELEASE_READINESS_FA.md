@@ -1,3 +1,27 @@
+# فاز ۳ — بستهٔ محلی برای بازبینی مالک — ۱۵ دسامبر ۲۰۲۶
+
+**مبنا:** `main` و `origin/main` روی `b31b217f5273ad29cf5e7cb933e03c00a4a10e4b`. هر دو job در [Validate #49402059115](https://github.com/sbeigi/PersonalWebsite/actions/runs/49402059115) روی همین SHA سبز شدند؛ شامل PostgreSQL 17، migration/persistence، FullStack و آزمون CMS با MFA/SSR و Analytics.
+
+**تغییر محلی کاندید:** Home فارسی/انگلیسی/ترکی هنگام قطعی API حالت unavailable محلی‌شده، canonical امن و `noindex` را حفظ می‌کند؛ نام لینک هویت از متن قابل‌مشاهده گرفته می‌شود. build، lint، typecheck، تست وب ۳۳/۳۳، regression ۵/۵ و `git diff --check` موفق شدند. تغییرات هنوز commit یا push نشده‌اند و CI اختصاصی خودشان را ندارند.
+
+| دروازه | نتیجه | شاهد و محدودیت |
+| --- | --- | --- |
+| CI نسخهٔ مبنا | موفق | هر دو job اجرای Validate #49402059115 موفق بودند؛ این نتیجه تغییر محلی را پوشش نمی‌دهد. |
+| FullStack و CMS | موفق در CI | PostgreSQL 17، fixture، readiness API، گردش‌کار FullStack و CMS/MFA/SSR در CI گذشتند. |
+| HTTP امنیتی محلی | موفق، محدود | `security-runner` شش سناریو را ۶/۶ گذراند؛ سه probe ساختگی تماس نیز موفق شد. ارسال واقعی انجام نشد. |
+| build و تست وب | موفق | build تولیدی، lint، typecheck، وب ۳۳/۳۳ و regression ۵/۵. |
+| مرورگر واکنش‌گرا | موفق، محدود | Chrome 158، تعداد ۱۳۵ مشاهده از ۲۷ URL در پنج عرض؛ overflow افقی نداشت. ۱۲ مشاهدهٔ پس از اصلاح نیز overflow نداشت. API در دسترس نبود و خطاهای ۵۰۳ پوشش محتوای منتشرشده نیستند. |
+| صفحه‌کلید و axe | موفق، محدود | ده نمونهٔ Tab فوکوس قابل‌مشاهده داشتند. axe-core 4.14.1 در ۱۰ حالت نماینده violation پیدا نکرد؛ کنتراست در سه مورد به‌صورت خودکار کامل سنجیده نشد. reduced-motion فقط در CSS بررسی شد. |
+| Lighthouse | اجرا نشد | CLI ابزار موجود نبود. |
+| مرورگر با محتوای منتشرشده | اجرا نشد | سیاست اجرا شروع Next.js متصل به API fixture را مسدود کرد. شواهد HTTP/SSR در CI از شاهد مرورگر جدا هستند. |
+| Compose تازه و readiness | موفق | استک WSL ایزوله؛ migration تمام شد و liveness، readiness و وب ۲۰۰ شدند. |
+| backup و restore | موفق، دادهٔ ساختگی | dump پایگاه آزمایشی به PostgreSQL 17.12 تازه و جدا restore شد. API، SSR، PDF ساختگی و نشست تست با key ring بازیابی‌شده موفق شدند. |
+| انتشار/ارسال Production | آماده نیست | ارسال واقعی، کلیدهای Production و حفاظت گواهی‌محور، تأیید محتوای عمومی، انتشار سایت و بازبینی نهایی خارج از این اجرا هستند. |
+
+دستور startup، backup، restore و rollback در [راهنمای عملیات](OPERATIONS.md) است؛ شواهد و موارد باز در [وضعیت اجرا](EXECUTION_STATUS.md) ثبت شده‌اند. این سند انتشار عمومی را مجاز نمی‌کند.
+
+---
+
 # گزارش آمادگی انتشار — نسخه کاندیدایت محلية
 
 **تاریخ:** ۲۰۲۶-۱۱-۲۲  
