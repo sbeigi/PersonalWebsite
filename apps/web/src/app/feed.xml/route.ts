@@ -12,7 +12,17 @@ export async function GET() {
     const groups = await Promise.all(locales.map(async (locale) => ({ locale, items: await listPublicItems("Article", locale) })));
     const items = groups.flatMap(({ locale, items }) => items.map((item) => ({ ...item, locale })));
     const configuredOrigin = process.env.PUBLIC_SITE_URL?.trim();
-    const origin = configuredOrigin ? new URL(configuredOrigin).origin : null;
+    let origin: string | null = null;
+    if (configuredOrigin) {
+      try {
+        const parsed = new URL(configuredOrigin);
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+          origin = parsed.origin;
+        }
+      } catch {
+        // Invalid PUBLIC_SITE_URL: published links need an absolute HTTP(S) origin.
+      }
+    }
     if (items.length && !origin) {
       return new Response("RSS requires PUBLIC_SITE_URL when published articles are available.", { status: 503, headers: { "cache-control": "no-store", "retry-after": "30" } });
     }

@@ -1,3 +1,30 @@
+## F1 CMS integration
+
+Use fresh isolated PostgreSQL 17 and a Testing API configured as in the full-stack setup above. Add these settings to the API process for this fixture run.
+
+- Bootstrap a disposable administrator named `cms-test-admin` with an email under `example.test` and the test password used for the fixture seeder.
+- Use an absolute temporary directory outside the web root for `Media__StorageRoot`. Set `Media__RequireUploadScan=false` for the isolated Testing scenario and keep real delivery disabled. The production upload policy is unchanged.
+- Start the built Next.js server with `API_BASE_URL` set to the loopback API and `PUBLIC_SITE_URL` set to the loopback Next.js origin.
+
+After running `FullStackSmoke` against the fresh database, set the following variables in the integration runner process, using the seeder output captured as `$fixture`.
+
+```powershell
+$env:SECURITY_TEST_MODE = '1'
+$env:SECURITY_TEST_ENVIRONMENT = 'Testing'
+$env:SECURITY_TEST_BASE_URL = 'http://127.0.0.1:5187/'
+$env:SECURITY_TEST_MFA_ADMIN_USERNAME = 'cms-test-admin'
+$env:SECURITY_TEST_MFA_ADMIN_PASSWORD = $env:FULLSTACK_TEST_PASSWORD
+$env:FULLSTACK_TEST_USERNAME = $fixture.username
+$env:F1_TEST_LEGACY_ID = $fixture.legacyId
+$env:F1_TEST_LEGACY_REVISION_ID = $fixture.legacyRevisionId
+$env:F1_TEST_WEB_BASE_URL = 'http://127.0.0.1:3187/'
+node tests/content-aggregate-api.mjs
+```
+
+The runner enrolls MFA once on the disposable account. Use a fresh database and fixture for a rerun. Specifying the web origin enables real SSR, same-origin BFF, sitemap and RSS assertions. Omit only that variable to run the direct HTTP acceptance subset when a Next.js launch is unavailable; the runner explicitly reports that SSR was not exercised. CI always sets it. The runner schedules admin writes using the production-equivalent eight-per-minute limit and no retries. Allow several minutes. Unit verification of the scheduler uses `node --test tests/editorial-write-pacer.test.mjs`.
+
+`PostgresSmoke` checks `Database.HasPendingModelChanges()` before applying any migration. `ContentPersistenceSmoke` needs a separate fresh disposable database for the F0 and F1.1A upgrade fixtures. The existing security, media and email smoke tests cover different boundaries and remain separate from the F1 journey.
+
 ## F1.1A upgrade and persistence smoke
 
 Start a second fresh disposable PostgreSQL 17 container without volumes, using port 55433 and the same database, user and password as the empty migration smoke. Set `TEST_DATABASE_CONNECTION` to `Host=127.0.0.1;Port=55433;Database=personalbranding_test;Username=personalbranding;Password=local-only-test;Pooling=false`, then run `dotnet run --project tests/ContentPersistenceSmoke/ContentPersistenceSmoke.csproj`. The test refuses non-loopback, pooling, other database names and non-empty databases. It migrates to the F0 schema, inserts disposable content, comment, resource media and revision fixtures, upgrades, and checks representative relationships and constraints. It does not cover every relationship, all legacy record types or public authorization. CI uses a separate PostgreSQL service for this test.

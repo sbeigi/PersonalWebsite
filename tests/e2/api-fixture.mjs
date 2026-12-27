@@ -52,7 +52,7 @@ const server = createServer((request, response) => {
   if (publicMatch && request.method === 'GET') {
     const [, kind, locale, slug] = publicMatch;
     const rows = published.filter((row) => row.kind === kind && row.locale === locale);
-    if (!slug) return sendJson(response, 200, { items: rows });
+    if (!slug) return sendJson(response, 200, { items: rows, page: Number(url.searchParams.get("page") ?? 1), hasMore: false });
     const found = rows.find((row) => row.slug === decodeURIComponent(slug));
     return found ? sendJson(response, 200, found) : sendJson(response, 404, { error: 'not_found' });
   }
@@ -67,15 +67,15 @@ const server = createServer((request, response) => {
   }
   if (route === '/api/v1/auth/notifications/preferences' && request.method === 'GET')
     return sendJson(response, adminCookie ? 200 : 401, adminCookie ? { replyNotificationsEnabled: true } : { error: 'unauthorized' });
-  if (route === '/api/v1/auth/sessions' && request.method === 'GET') return sendJson(response, adminCookie ? 200 : 401, []);
+  if (route === '/api/v1/auth/sessions' && request.method === 'GET') return sendJson(response, adminCookie ? 200 : 401, { items: [], page: 1, hasMore: false });
   if (route === '/api/v1/auth/csrf' && request.method === 'GET')
     return sendJson(response, 200, { token: 'e2-fixture-csrf-token' }, { 'set-cookie': 'pb.csrf=e2-fixture-csrf-cookie; Path=/; HttpOnly; SameSite=Lax' });
 
-  if (route === '/api/v1/content' && request.method === 'GET') return sendJson(response, adminCookie ? 200 : 401, []);
+  if (route === '/api/v1/content' && request.method === 'GET') return sendJson(response, adminCookie ? 200 : 401, { items: [], page: 1, hasMore: false });
   if (route === '/api/v1/admin/comments' && request.method === 'GET') return sendJson(response, adminCookie ? 200 : 401, { page: 1, items: [] });
   if (route === '/api/v1/admin/media' && request.method === 'GET') return sendJson(response, adminCookie ? 200 : 401, { items: [] });
-  if (route === '/api/v1/admin/contact' && request.method === 'GET') return sendJson(response, adminCookie ? 200 : 401, []);
-  if (route === '/api/v1/admin/newsletter' && request.method === 'GET') return sendJson(response, adminCookie ? 200 : 401, []);
+  if (route === '/api/v1/admin/contact' && request.method === 'GET') return sendJson(response, adminCookie ? 200 : 401, { items: [], page: 1, hasMore: false });
+  if (route === '/api/v1/admin/newsletter' && request.method === 'GET') return sendJson(response, adminCookie ? 200 : 401, { items: [], page: 1, hasMore: false });
 
   sendJson(response, 404, { error: 'fixture_route_not_found', method: request.method, route });
 });

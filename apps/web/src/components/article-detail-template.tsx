@@ -1,9 +1,15 @@
+import { ContentLinks, ContentTaxonomy } from "@/components/public-content-metadata";
+import { publicMediaUrl } from "@/content/cms-contract";
+import { cmsText } from "@/i18n/cms-copy";
 import Link from "next/link";
 import type { Locale } from "@/i18n/locales";
 import { articleUiCopy } from "@/i18n/locales";
 import type { ArticleBlock, PublishedArticle } from "@/content/articles-provider";
 import { DiscussionPanel } from "@/components/discussion-panel";
 import { ArticleCode } from "@/components/article-code";
+import { ContentShare } from "@/components/content-share";
+import { PageViewTracker } from "@/components/page-view-tracker";
+import { publicSiteOrigin } from "@/seo/metadata";
 
 function ArticleBlockView({ block, locale }: Readonly<{ block: ArticleBlock; locale: Locale }>) {
   switch (block.type) {
@@ -48,9 +54,14 @@ export function ArticleDetailTemplate({
     timeZone: "UTC",
   });
   const publishedDate = new Date(article.publishedAt);
+  const updatedDate = new Date(article.updatedAt ?? "");
+  const cover = publicMediaUrl(article.metadata?.cover);
+  const origin = publicSiteOrigin();
+  const canonicalUrl = origin ? new URL(`/${locale}/articles/${encodeURIComponent(article.slug)}`, origin).toString() : null;
 
   return (
     <main className="article-detail-page container" id="main">
+      <PageViewTracker kind="Article" locale={locale} slug={article.slug} />
       <nav className="article-breadcrumb" aria-label={copy.backToArticles}>
         <Link href={`/${locale}/articles`}>{copy.backToArticles}</Link>
       </nav>
@@ -60,9 +71,12 @@ export function ArticleDetailTemplate({
         <p className="article-detail-summary">{article.summary}</p>
         <div className="article-detail-meta">
           {Number.isFinite(publishedDate.getTime()) && <span><time dateTime={article.publishedAt}>{formatter.format(publishedDate)}</time></span>}
+          {Number.isFinite(updatedDate.getTime()) && article.updatedAt !== article.publishedAt && <span>{cmsText(locale, "updated")} <time dateTime={article.updatedAt}>{formatter.format(updatedDate)}</time></span>}
           <span>{new Intl.NumberFormat(locale).format(article.readingMinutes)} {copy.readingTime}</span>
           {article.author && <span>{article.author}</span>}
         </div>
+        <ContentTaxonomy locale={locale} metadata={article.metadata} />
+        {cover && <picture><img className="cms-cover" src={cover} alt={article.metadata?.coverAlt ?? article.imageAlt ?? ""} /></picture>}
       </header>
 
       <div className="article-reading-layout">
@@ -94,6 +108,8 @@ export function ArticleDetailTemplate({
           {article.blocks.map((block, index) => <ArticleBlockView block={block} locale={locale} key={`${block.type}-${index}`} />)}
         </article>
       </div>
+      <ContentLinks locale={locale} metadata={article.metadata} />
+      {canonicalUrl && <ContentShare locale={locale} canonicalUrl={canonicalUrl} />}
       <DiscussionPanel locale={locale} contentId={article.id} />
     </main>
   );

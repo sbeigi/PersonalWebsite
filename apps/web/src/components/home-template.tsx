@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+import { homeSectionKinds, publicMediaUrl, type HomeSectionKind } from "@/content/cms-contract";
 import Link from "next/link";
 import type { Locale } from "@/i18n/locales";
 import { shellCopy } from "@/i18n/locales";
@@ -14,17 +16,22 @@ function FeaturedSection({
   title,
   items,
   emptyMessage,
+  image,
+  imageAlt,
 }: Readonly<{
   locale: Locale;
   title: string;
   items: readonly HomeCard[];
   emptyMessage: string;
+  image?: string;
+  imageAlt?: string | null;
 }>) {
   return (
     <section className="home-featured-section">
       <div className="home-section-heading">
         <h2>{title}</h2>
       </div>
+      {image && <picture><img className="cms-cover" src={image} alt={imageAlt ?? ""} loading="lazy" /></picture>}
       {items.length > 0 ? (
         <div className="home-featured-grid">
           {items.map((item) => (
@@ -63,8 +70,9 @@ export function HomeTemplate({ locale, content, available }: Props) {
     );
   }
 
-  return (
-    <main className="home-main" id="main">
+  const sections = content.sections ?? homeSectionKinds.map(kind => ({ kind, image: null, imageAlt: null }));
+  const sectionViews: Record<HomeSectionKind, (image?: string, alt?: string | null) => React.ReactNode> = {
+    Hero: (image, alt) => (
       <section className="home-hero" aria-labelledby="home-title">
         <div className="home-hero-copy">
           <p className="section-label">{hero?.eyebrow[locale] ?? "SM"}</p>
@@ -88,7 +96,7 @@ export function HomeTemplate({ locale, content, available }: Props) {
           )}
         </div>
         <div className="home-hero-art">
-          <picture>
+          {image ? <picture><img className="cms-cover" src={image} alt={alt ?? ""} fetchPriority="high" /></picture> : <picture>
             <source
               media="(max-width: 620px)"
               srcSet="/assets/hero-glass-768.webp"
@@ -101,46 +109,56 @@ export function HomeTemplate({ locale, content, available }: Props) {
               alt=""
               fetchPriority="high"
             />
-          </picture>
+          </picture>}
         </div>
       </section>
 
+    ),
+    Profile: (image, alt) => (
       <section className="home-profile" aria-labelledby="home-profile-title">
         <div className="home-profile-copy">
           <p className="section-label">{copy.about}</p>
-          <h2 id="home-profile-title">{profile?.title[locale] ?? copy.preparation}</h2>
+          <h2 id="home-profile-title">{profile?.title[locale] || copy.about}</h2>
           <p>{profile?.summary[locale] ?? copy.preparationDescription}</p>
         </div>
         <figure className="home-portrait">
           {/* The supplied 640px and 960px WebP variants already cover this frame's sizes. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/assets/siavash-original-960.webp"
-            srcSet="/assets/siavash-original-640.webp 640w, /assets/siavash-original-960.webp 960w"
+            src={image ?? "/assets/siavash-original-960.webp"}
+            srcSet={image ? undefined : "/assets/siavash-original-640.webp 640w, /assets/siavash-original-960.webp 960w"}
             sizes="(max-width: 680px) min(100%, 420px), 320px"
             width="960"
             height="1280"
-            alt={profile?.imageAlt[locale] ?? "Siavash Mohammadi"}
+            alt={(image ? alt : profile?.imageAlt[locale]) ?? "Siavash Mohammadi"}
             loading="lazy"
             decoding="async"
           />
         </figure>
       </section>
 
-      <div className="home-featured container">
-        <FeaturedSection locale={locale} title={copy.work} items={content.featuredProjects} emptyMessage={copy.preparationDescription} />
-        <FeaturedSection locale={locale} title={copy.articles} items={content.featuredArticles} emptyMessage={copy.preparationDescription} />
-        <FeaturedSection locale={locale} title={copy.resources} items={content.featuredResources} emptyMessage={copy.preparationDescription} />
-      </div>
+    ),
+    Projects: (image, imageAlt) => <FeaturedSection locale={locale} title={copy.work} items={content.featuredProjects} emptyMessage={copy.preparationDescription} image={image} imageAlt={imageAlt} />,
+    Articles: (image, imageAlt) => <FeaturedSection locale={locale} title={copy.articles} items={content.featuredArticles} emptyMessage={copy.preparationDescription} image={image} imageAlt={imageAlt} />,
+    Resources: (image, imageAlt) => <FeaturedSection locale={locale} title={copy.resources} items={content.featuredResources} emptyMessage={copy.preparationDescription} image={image} imageAlt={imageAlt} />,
+    Contact: (image, alt) => content.contactAction && (
+      <section className="home-contact container">
+        <h2>{copy.contact}</h2>
+        {image && <picture><img className="cms-cover" src={image} alt={alt ?? ""} loading="lazy" /></picture>}
+        <Link className="home-action-primary" href={content.contactAction.href}>{content.contactAction.label[locale]}</Link>
+      </section>
+    ),
+  };
 
-      {content.contactAction && (
-        <section className="home-contact container">
-          <h2>{copy.contact}</h2>
-          <Link className="home-action-primary" href={content.contactAction.href}>
-            {content.contactAction.label[locale]}
-          </Link>
-        </section>
-      )}
+  return (
+    <main className="home-main" id="main">
+      {!sections.some(section => section.kind === "Hero") && <h1 className="sr-only">{hero?.title[locale] ?? copy.home}</h1>}
+      {sections.map(section => {
+        const node = sectionViews[section.kind](publicMediaUrl(section.image), section.imageAlt);
+        return ["Projects", "Articles", "Resources"].includes(section.kind)
+          ? <div key={section.kind} className="home-featured container">{node}</div>
+          : <Fragment key={section.kind}>{node}</Fragment>;
+      })}
     </main>
   );
 }

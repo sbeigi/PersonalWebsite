@@ -54,6 +54,10 @@ export async function GET() {
       if (home) {
         collected.push(`${origin}/${locale}`);
       }
+      const about = await getPublicItem("Page", locale, "about");
+      if (about) {
+        collected.push(`${origin}/${locale}/about`);
+      }
       for (const kindPath of kinds) {
         const items = await listPublished(kindPath, locale);
         for (const item of items) {

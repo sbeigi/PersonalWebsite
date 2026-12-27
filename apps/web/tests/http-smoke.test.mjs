@@ -13,8 +13,17 @@ let apiUrl;
 let mediaUploadCalls = 0;
 let sitemapApiUnavailable = false;
 let homeFixturePublished = false;
+let paginationFixture = false;
 const resourceVariantId = "00000000-0000-4000-8000-000000000020";
 const resourceMediaId = "00000000-0000-4000-8000-000000000021";
+const mediaCatalog = Array.from({ length: 205 }, (_, index) => ({
+  id: `00000000-0000-4000-8000-${(index + 100).toString(16).padStart(12, "0")}`,
+  title: `Cover image ${index + 1}`,
+  visibility: "Public",
+  archivedAt: null,
+  contentType: "image/webp",
+  resourceContentVariantId: null,
+}));
 
 const smokeArticle = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -73,12 +82,42 @@ before(async () => {
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ replyNotificationsEnabled: true }));
       return;
     }
+    if (url.pathname === "/api/v1/analytics/page-view" && request.method === "POST") {
+      response.writeHead(204).end();
+      return;
+    }
+    if (url.pathname === "/api/v1/admin/analytics/summary" && request.method === "GET") {
+      response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ metric: "observed_page_view_events_not_unique_visitors", items: [] }));
+      return;
+    }
+    if (url.pathname === "/api/v1/admin/seo" && request.method === "GET") {
+      response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ items: [] }));
+      return;
+    }
+    if (url.pathname === "/api/v1/admin/contact/retention-preview" && request.method === "GET") {
+      response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ enabled: false, retentionDays: 180, eligibleSoftDeletedCount: 0, cutoffUtc: "2026-01-01T00:00:00Z" }));
+      return;
+    }
     if (url.pathname === "/api/v1/content" && request.method === "GET") {
-      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify([]));
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ items: [], page: 1, hasMore: false }));
+      return;
+    }
+    if (/^\/api\/v1\/(admin\/taxonomy\/(categories|tags|series)|content\/[0-9a-f-]{36}\/(shared|en\/(article|structured|revisions\/[0-9a-f-]{36}\/restore))|admin\/resources\/[0-9a-f-]{36}\/versions)/.test(url.pathname)) {
+      const result = { method: request.method, match: request.headers["if-match"], shared: request.headers["if-match-shared"] };
+      const taxonomyCreate = request.method === "POST" && url.pathname === "/api/v1/admin/taxonomy/categories";
+      const location = taxonomyCreate ? { location: `${url.pathname}/00000000-0000-4000-8000-000000000011` } : {};
+      response.writeHead(taxonomyCreate ? 201 : 200, { "content-type": "application/json", ...location }).end(JSON.stringify(result));
       return;
     }
     if (url.pathname === "/api/v1/admin/media" && request.method === "GET") {
-      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ items: [] }));
+      const publicImages = url.searchParams.get("publicImages") === "true";
+      const page = Number(url.searchParams.get("page") ?? 1);
+      const pageSize = Number(url.searchParams.get("pageSize") ?? 200);
+      const items = publicImages ? mediaCatalog : [];
+      const start = (page - 1) * pageSize;
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        items: items.slice(start, start + pageSize), page, pageSize, hasMore: start + pageSize < items.length,
+      }));
       return;
     }
     if (url.pathname === "/api/v1/admin/comments" && request.method === "GET") {
@@ -117,6 +156,13 @@ before(async () => {
     if (homeFixturePublished && url.pathname === "/api/v1/public/Page/fa/about") {
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
         ...smokeArticle, kind: "Page", slug: "about", title: "Profile fixture", imageAltText: "Portrait fixture alt",
+        structured: { about: { career: [], skillGroups: [], credentials: [], links: [
+          { id: "1", label: "LinkedIn", url: "https://www.linkedin.com/in/qa-fixture/?trk=fixture" },
+          { id: "2", label: "LinkedIn", url: "https://linkedin.com/in/qa-fixture" },
+          { id: "3", label: "GitHub", url: "https://github.com/qa-fixture" },
+          { id: "4", label: "Repository", url: "https://github.com/qa-fixture/project" },
+          { id: "5", label: "External link", url: "https://profiles.example.test/in/qa-fixture" },
+        ] } },
       }));
       return;
     }
@@ -129,7 +175,18 @@ before(async () => {
       const items = editorialFixtures.filter((item) =>
         item.kind === kind && item.locale === locale && item.status === "Published",
       );
-      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ items }));
+      if (paginationFixture && kind === "Article" && locale === "fa") {
+        for (let index = 1; index <= 100; index++) items.push({
+          ...smokeArticle, id: `pagination-${index}`, slug: `pagination-${index}`, title: `Pagination fixture ${index}`, isFeatured: true,
+        });
+        items[0] = { ...items[0], isFeatured: true };
+      }
+      const page = Number(url.searchParams.get("page") ?? 1);
+      const pageSize = Number(url.searchParams.get("pageSize") ?? 50);
+      const end = page * pageSize;
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        items: items.slice(end - pageSize, end), page, hasMore: end < items.length,
+      }));
       return;
     }
     if (url.pathname.includes("/api/v1/public/")) {
@@ -333,6 +390,8 @@ test("home reflects published fixture and removal without rebuilding", async () 
     assert.match(html, /Published home fixture/);
     assert.match(html, /Read fixture/);
     assert.match(html, /Portrait fixture alt/);
+    const sitemap = await (await fetch(`${baseUrl}/sitemap.xml`)).text();
+    assert.match(sitemap, /https:\/\/personalwebsite\.example\.test\/fa\/about/);
   } finally {
     homeFixturePublished = false;
   }
@@ -340,8 +399,27 @@ test("home reflects published fixture and removal without rebuilding", async () 
   assert.doesNotMatch(html, /Published home fixture|Read fixture|Portrait fixture alt/);
 });
 
-test("sitemap returns 503 when PUBLIC_SITE_URL is missing or invalid", async () => {
-  for (const origin of ["", "not-a-url"]) {
+test("published About emits sameAs only for professional profile links in that locale", async () => {
+  homeFixturePublished = true;
+  try {
+    const response = await fetch(`${baseUrl}/fa/about`);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    const scripts = [...html.matchAll(/<script type="application\/ld\+json">([^<]+)<\/script>/g)];
+    const profile = scripts.map(([, json]) => JSON.parse(json)).find((data) => data["@type"] === "ProfilePage");
+    assert.equal(profile?.url, "https://personalwebsite.example.test/fa/about");
+    assert.deepEqual(profile.mainEntity.sameAs, ["https://www.linkedin.com/in/qa-fixture", "https://github.com/qa-fixture"]);
+    const untranslated = await fetch(`${baseUrl}/en/about`);
+    assert.doesNotMatch(await untranslated.text(), /"@type":"ProfilePage"/);
+  } finally {
+    homeFixturePublished = false;
+  }
+  const unpublished = await fetch(`${baseUrl}/fa/about`);
+  assert.doesNotMatch(await unpublished.text(), /"@type":"ProfilePage"/);
+});
+
+test("sitemap and RSS return 503 when PUBLIC_SITE_URL is missing or not HTTP(S)", async () => {
+  for (const origin of ["", "not-a-url", "ftp://personalwebsite.example.test"]) {
     const portServer = createServer();
     await new Promise((resolve) => portServer.listen(0, "127.0.0.1", resolve));
     const { port } = portServer.address();
@@ -367,6 +445,9 @@ test("sitemap returns 503 when PUBLIC_SITE_URL is missing or invalid", async () 
       assert.equal(response.status, 503);
       assert.match(response.headers.get("cache-control") ?? "", /no-store/);
       assert.match(response.headers.get("x-robots-tag") ?? "", /noindex/);
+      const feedResponse = await fetch(`http://127.0.0.1:${port}/feed.xml`);
+      assert.equal(feedResponse.status, 503);
+      assert.match(feedResponse.headers.get("cache-control") ?? "", /no-store/);
     } finally {
       server.kill();
     }
@@ -428,6 +509,30 @@ test("BFF permits session revocation without exposing unrelated routes", async (
   assert.equal((await fetch(`${baseUrl}${path}`, { method: "POST" })).status, 404);
 });
 
+test("BFF allows only the analytics write and private Admin analytics reads", async () => {
+  const view = await fetch(`${baseUrl}/api/backend/analytics/page-view`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ kind: "Article", locale: "en", slug: "published-test" }),
+  });
+  assert.equal(view.status, 204);
+  assert.equal((await fetch(`${baseUrl}/api/backend/analytics/page-view`)).status, 404);
+
+  const summary = await fetch(`${baseUrl}/api/backend/admin/analytics/summary?from=2026-01-01&to=2026-01-31`);
+  assert.equal(summary.status, 200);
+  assert.equal((await summary.json()).metric, "observed_page_view_events_not_unique_visitors");
+  assert.equal((await fetch(`${baseUrl}/api/backend/admin/analytics/summary`, { method: "POST" })).status, 404);
+  assert.equal((await fetch(`${baseUrl}/api/backend/admin/seo`)).status, 200);
+  assert.equal((await fetch(`${baseUrl}/api/backend/admin/seo`, { method: "DELETE" })).status, 404);
+});
+
+test("BFF exposes only the private contact retention preview read", async () => {
+  const response = await fetch(`${baseUrl}/api/backend/admin/contact/retention-preview`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { enabled: false, retentionDays: 180, eligibleSoftDeletedCount: 0, cutoffUtc: "2026-01-01T00:00:00Z" });
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal((await fetch(`${baseUrl}/api/backend/admin/contact/retention-preview`, { method: "DELETE" })).status, 404);
+});
+
 test("resource download forwards range and security headers", async () => {
   const response = await fetch(`${baseUrl}/api/backend/public/resources/${resourceVariantId}/downloads/${resourceMediaId}`, { headers: { range: "bytes=0-3" } });
   assert.equal(response.status, 206);
@@ -483,4 +588,72 @@ test("BFF caps chunked upload bodies before upstream and permits bounded multipa
   });
   assert.equal(overflow.statusCode, 413);
   assert.equal(mediaUploadCalls, before + 1, "oversized request must not reach the API");
+});
+
+
+test("CMS BFF forwards approved methods and concurrency headers, and denies adjacent routes", async () => {
+  const id = "00000000-0000-4000-8000-000000000011";
+  const revision = "00000000-0000-4000-8000-000000000012";
+  const requests = [
+    ["admin/taxonomy/categories", "POST", 201],
+    [`admin/taxonomy/tags/${id}`, "PUT", 200],
+    [`admin/taxonomy/series/${id}`, "DELETE", 200],
+    [`content/${id}/shared`, "PUT", 200],
+    [`content/${id}/en/article`, "GET", 200],
+    [`content/${id}/en/structured`, "PUT", 200],
+    [`content/${id}/en/revisions/${revision}/restore`, "POST", 200],
+    [`admin/resources/${id}/versions`, "GET", 200],
+    ["admin/taxonomy/other", "POST", 404],
+    [`admin/taxonomy/categories/${id}`, "POST", 404],
+    [`content/${id}/shared`, "GET", 404],
+    [`content/${id}/en/structured/extra`, "PUT", 404],
+    [`content/${id}/xx/article`, "PUT", 404],
+    [`content/${id}/en/revisions/${revision}/restore`, "GET", 404],
+  ];
+  for (const [path, method, status] of requests) {
+    const response = await fetch(`${baseUrl}/api/backend/${path}`, {
+      method, redirect: "manual", headers: { "if-match": `"${id}"`, "if-match-shared": `"${revision}"` },
+    });
+    assert.equal(response.status, status, `${method} ${path}`);
+    if (status < 400) {
+      assert.deepEqual(await response.json(), { method, match: `"${id}"`, shared: `"${revision}"` });
+      assert.match(response.headers.get("cache-control"), /no-store/);
+    }
+    if (status === 201) assert.equal(response.headers.get("location"), `/api/backend/admin/taxonomy/categories/${id}`);
+  }
+});
+
+test("cover-picker media query returns public-image pages through the BFF", async () => {
+  for (const [page, firstTitle, hasMore] of [
+    [1, "Cover image 1", true],
+    [2, "Cover image 101", true],
+    [3, "Cover image 201", false],
+  ]) {
+    const response = await fetch(`${baseUrl}/api/backend/admin/media?page=${page}&pageSize=100&publicImages=true`);
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.page, page);
+    assert.equal(result.pageSize, 100);
+    assert.equal(result.hasMore, hasMore);
+    assert.equal(result.items[0].title, firstTitle);
+    assert.ok(result.items.every(item => item.visibility === "Public" && item.contentType.startsWith("image/")
+      && item.archivedAt === null && item.resourceContentVariantId === null));
+  }
+});
+
+
+test("published lists, featured content, sitemap and RSS consume pages after the first 100 entries", async () => {
+  paginationFixture = true;
+  try {
+    for (const [url, marker] of [
+      ["/fa/articles", "Pagination fixture 100"],
+      ["/fa", "Pagination fixture 100"],
+      ["/sitemap.xml", "/fa/articles/pagination-100"],
+      ["/feed.xml", "/fa/articles/pagination-100"],
+    ]) {
+      const response = await fetch(`${baseUrl}${url}`);
+      assert.equal(response.status, 200);
+      assert.ok((await response.text()).includes(marker), `Missing last page in ${url}`);
+    }
+  } finally { paginationFixture = false; }
 });

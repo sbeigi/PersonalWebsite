@@ -42,7 +42,7 @@ export function ArticlesListTemplate({
                 {Number.isFinite(Date.parse(article.publishedAt)) && <time dateTime={article.publishedAt}>
                   {formatter.format(new Date(article.publishedAt))}
                 </time>}
-                <span>{new Intl.NumberFormat(locale).format(article.readingMinutes)} {copy.readingTime}</span>
+                {article.readingMinutes > 0 && <span>{new Intl.NumberFormat(locale).format(article.readingMinutes)} {copy.readingTime}</span>}
               </div>
               <h2>
                 <Link href={`/${locale}/articles/${encodeURIComponent(article.slug)}`}>

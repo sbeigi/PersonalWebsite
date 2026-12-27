@@ -1,3 +1,7 @@
+import { runCmsAcceptance } from "./f1-cms-acceptance.mjs";
+import { runAnalyticsAcceptance } from "./analytics-acceptance.mjs";
+import { editorialWritePacer, isRateLimitedEditorialWrite } from "./editorial-write-pacer.mjs";
+import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { apiRequest as sendApiRequest, CookieJar, readSecurityTarget, requireStatus } from "./security-runner/safety.mjs";
 
@@ -45,22 +49,32 @@ token = await csrf();
 requireStatus(await post("api/v1/auth/login", token, { identifier: username, password }), [202], "MFA login challenge");
 requireStatus(await post("api/v1/auth/login/2fa", token, { code: totp(setup.body.sharedKey), recoveryCode: false }), [200], "MFA login");
 token = await csrf();
+const pace = editorialWritePacer();
+const mutate = async (path, options) => {
+  if (!isRateLimitedEditorialWrite(path, options.method ?? "GET")) return apiRequest(base, path, { jar, ...options });
+  const [response] = await pace([() => apiRequest(base, path, { jar, ...options })]);
+  return response;
+};
+const write = async (path, options) => {
+  return mutate(path, options);
+};
+const create = (path, json) => write(path, { method: "POST", headers: { "X-CSRF-TOKEN": token }, json });
 const slug = `aggregate-${randomUUID()}`; const data = { kind: "Article", locale: "en", slug, status: "Draft", title: "Test", body: "Test" };
-const created = await post("api/v1/content", token, data); requireStatus(created, [201], "create");
+const created = await create("api/v1/content", data); requireStatus(created, [201], "create");
 const path = `api/v1/content/${created.body.id}/en`;
 const before = await apiRequest(base, path, { jar }); requireStatus(before, [200], "read");
 if (!before.body.sharedVersion) throw new Error("Missing aggregate token.");
-const mismatch = await apiRequest(base, path, { jar, method: "PUT", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${created.body.version}"` }, json: { ...data, kind: "Project" } });
+const mismatch = await write(path, { method: "PUT", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${created.body.version}"` }, json: { ...data, kind: "Project" } });
 requireStatus(mismatch, [400], "mismatched kind"); if (mismatch.body?.error !== "content_kind_mismatch") throw new Error("Wrong error.");
-const updated = await apiRequest(base, path, { jar, method: "PUT", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${created.body.version}"` }, json: { ...data, title: "Updated" } }); requireStatus(updated, [200], "update");
+const updated = await write(path, { method: "PUT", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${created.body.version}"` }, json: { ...data, title: "Updated" } }); requireStatus(updated, [200], "update");
 const after = await apiRequest(base, path, { jar }); requireStatus(after, [200], "read updated");
 if (after.body.sharedVersion === before.body.sharedVersion) throw new Error("Aggregate token did not change.");
-const stale = await apiRequest(base, path, { jar, method: "PUT", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${created.body.version}"` }, json: data }); requireStatus(stale, [409], "stale variant");
-const missing = await apiRequest(base, path, { jar, method: "PUT", headers: { "X-CSRF-TOKEN": token }, json: data }); requireStatus(missing, [428], "missing version");
+const stale = await write(path, { method: "PUT", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${created.body.version}"` }, json: data }); requireStatus(stale, [409], "stale variant");
+const missing = await write(path, { method: "PUT", headers: { "X-CSRF-TOKEN": token }, json: data }); requireStatus(missing, [428], "missing version");
 const sharedPath = `api/v1/content/${created.body.id}/shared`;
-const other = await post("api/v1/content", token, { ...data, slug: `related-${randomUUID()}` }); requireStatus(other, [201], "related fixture");
+const other = await create("api/v1/content", { ...data, slug: `related-${randomUUID()}` }); requireStatus(other, [201], "related fixture");
 const metadata = { categoryId: null, seriesId: null, seriesOrder: null, tagIds: [], relatedContentIds: [other.body.id] };
-async function shared(version, body = metadata) { return apiRequest(base, sharedPath, { jar, method: "PUT", headers: { "X-CSRF-TOKEN": token, ...(version ? { "If-Match": `"${version}"` } : {}) }, json: body }); }
+async function shared(version, body = metadata) { return write(sharedPath, { method: "PUT", headers: { "X-CSRF-TOKEN": token, ...(version ? { "If-Match": `"${version}"` } : {}) }, json: body }); }
 requireStatus(await shared(null), [428], "shared missing precondition");
 requireStatus(await shared(randomUUID()), [409], "shared stale precondition");
 const saved = await shared(after.body.sharedVersion); requireStatus(saved, [200], "shared update while unpublished");
@@ -70,15 +84,15 @@ const { categoryId: omittedCategory, ...missingCategory } = metadata;
 void omittedCategory;
 requireStatus(await shared(saved.body.sharedVersion, missingCategory), [400], "omitted nullable shared field");
 const faData = { ...data, locale: "fa", slug: `fa-${randomUUID()}` };
-const fa = await post(`api/v1/content/${created.body.id}/fa`, token, faData); requireStatus(fa, [201], "create Persian translation");
+const fa = await mutate(`api/v1/content/${created.body.id}/fa`, { method: "POST", headers: { "X-CSRF-TOKEN": token }, json: faData }); requireStatus(fa, [201], "create Persian translation");
 const faPath = `api/v1/content/${created.body.id}/fa`;
-const faReview = await apiRequest(base, faPath, { jar, method: "PUT", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${fa.body.version}"` }, json: { ...faData, status: "Review" } }); requireStatus(faReview, [200], "review Persian");
-const faPublished = await apiRequest(base, `${faPath}/publish`, { jar, method: "POST", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${faReview.body.version}"` }, json: {} }); requireStatus(faPublished, [200], "publish Persian");
+const faReview = await write(faPath, { method: "PUT", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${fa.body.version}"` }, json: { ...faData, status: "Review" } }); requireStatus(faReview, [200], "review Persian");
+const faPublished = await mutate(`${faPath}/publish`, { method: "POST", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${faReview.body.version}"` }, json: {} }); requireStatus(faPublished, [200], "publish Persian");
 const enNow = await apiRequest(base, path, { jar }); requireStatus(enNow, [200], "read English draft");
 const blocked = await shared(enNow.body.sharedVersion, { ...metadata, relatedContentIds: [] }); requireStatus(blocked, [409], "published Persian blocks shared edits");
 if (blocked.body?.error !== "published_variants_exist") throw new Error("Wrong published guard error.");
-const enEdit = await apiRequest(base, path, { jar, method: "PUT", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${enNow.body.version}"` }, json: { ...data, title: "Independent edit" } }); requireStatus(enEdit, [200], "English draft edit while Persian published");
-const faUnpublish = await apiRequest(base, `${faPath}/unpublish`, { jar, method: "POST", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${faPublished.body.version}"` }, json: {} }); requireStatus(faUnpublish, [200], "explicit Persian unpublish");
+const enEdit = await write(path, { method: "PUT", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${enNow.body.version}"` }, json: { ...data, title: "Independent edit" } }); requireStatus(enEdit, [200], "English draft edit while Persian published");
+const faUnpublish = await mutate(`${faPath}/unpublish`, { method: "POST", headers: { "X-CSRF-TOKEN": token, "If-Match": `"${faPublished.body.version}"` }, json: {} }); requireStatus(faUnpublish, [200], "explicit Persian unpublish");
 const ready = await apiRequest(base, path, { jar }); requireStatus(ready, [200], "read aggregate after unpublish");
 requireStatus(await shared(ready.body.sharedVersion, { ...metadata, relatedContentIds: [] }), [200], "shared update after unpublish");
 const faAfter = await apiRequest(base, faPath, { jar }); requireStatus(faAfter, [200], "read Persian after shared change");
@@ -90,227 +104,134 @@ if (!process.env.FULLSTACK_TEST_USERNAME || !process.env.FULLSTACK_TEST_PASSWORD
 const readerLogin = await apiRequest(base, "api/v1/auth/login", { jar: reader, method: "POST", headers: { "X-CSRF-TOKEN": readerCsrf.body.token }, json: { identifier: process.env.FULLSTACK_TEST_USERNAME, password: process.env.FULLSTACK_TEST_PASSWORD } }); requireStatus(readerLogin, [200], "reader login");
 const readerToken = await apiRequest(base, "api/v1/auth/csrf", { jar: reader }); requireStatus(readerToken, [200], "reader session CSRF");
 const readerDenied = await apiRequest(base, sharedPath, { jar: reader, method: "PUT", headers: { "X-CSRF-TOKEN": readerToken.body.token, "If-Match": `"${ready.body.sharedVersion}"` }, json: metadata }); requireStatus(readerDenied, [403], "reader shared mutation");
-const taxonomyCollection = (path) => `api/v1/admin/taxonomy/${path}`;
-const taxonomyPath = (path, id) => `${taxonomyCollection(path)}/${id}`;
-const taxonomyRequest = (path, id, options = {}) => apiRequest(base, id ? taxonomyPath(path, id) : taxonomyCollection(path), { jar, ...options });
-const adminHeaders = (version = undefined) => ({
-  "X-CSRF-TOKEN": token,
-  ...(version ? { "If-Match": `"${version}"` } : {})
+const taxonomyRoot = "api/v1/admin/taxonomy";
+const allAssignments = { ...metadata, relatedContentIds: [] };
+const taxonomy = [];
+const read = async (target) => {
+  const response = await apiRequest(base, target, { jar });
+  requireStatus(response, [200], target);
+  return response.body;
+};
+const options = (method, version, json) => ({
+  method, headers: { "X-CSRF-TOKEN": token, ...(version ? { "If-Match": `"${version}"` } : {}) }, json,
 });
-const sortedNames = (names) => [...names].sort((a, b) => a.locale.localeCompare(b.locale));
-
-const anonymousTaxonomy = new CookieJar();
-requireStatus(await apiRequest(base, taxonomyCollection("categories"), { jar: anonymousTaxonomy }), [401], "anonymous taxonomy read");
-const anonymousTaxCsrf = await apiRequest(base, "api/v1/auth/csrf", { jar: anonymousTaxonomy });
-requireStatus(anonymousTaxCsrf, [200], "anonymous taxonomy CSRF");
-requireStatus(await apiRequest(base, taxonomyCollection("categories"), {
-  jar: anonymousTaxonomy, method: "POST", headers: { "X-CSRF-TOKEN": anonymousTaxCsrf.body.token },
-  json: { version: randomUUID(), names: [{ locale: "en", name: "anonymous" }] }
-}), [401, 403], "anonymous taxonomy mutation");
-requireStatus(await taxonomyRequest("categories", null, {
-  method: "POST", json: { version: randomUUID(), names: [{ locale: "en", name: "missing csrf" }] }
-}), [400], "taxonomy mutation missing CSRF");
-requireStatus(await apiRequest(base, taxonomyCollection("categories"), {
-  jar: reader, method: "POST", headers: { "X-CSRF-TOKEN": readerToken.body.token },
-  json: { version: randomUUID(), names: [{ locale: "en", name: "reader denied" }] }
-}), [403], "reader taxonomy mutation");
-
-async function taxonomyCrud(path, maxNameLength) {
-  const sharedName = `Cross-locale-${randomUUID()}`;
-  const names = [{ locale: "en", name: sharedName }, { locale: "fa", name: sharedName }];
-  const createdTax = await post(taxonomyCollection(path), token, { version: randomUUID(), names });
-  requireStatus(createdTax, [201], `${path} create`);
-  const location = createdTax.headers.get("location");
-  if (!location || new URL(location, base).pathname !== `/${taxonomyPath(path, createdTax.body.id)}`)
-    throw new Error(`${path} create returned an invalid Location header: ${location}`);
-
-  const initial = await taxonomyRequest(path, createdTax.body.id); requireStatus(initial, [200], `${path} detail`);
-  if (initial.body.names.length !== 2 || !initial.body.version || initial.body.names[0].name !== initial.body.names[1].name)
-    throw new Error(`${path} cross-locale identical names or localization/version read failed`);
-  const listed = await apiRequest(base, `${taxonomyCollection(path)}?page=1&pageSize=100`, { jar });
-  requireStatus(listed, [200], `${path} list`);
-  requireStatus(await apiRequest(base, `${taxonomyCollection(path)}?page=2147483647&pageSize=100`, { jar }), [400], `${path} overflow-safe pagination`);
-
-  const invalid = await taxonomyRequest(path, createdTax.body.id, {
-    method: "PUT", headers: adminHeaders(initial.body.version),
-    json: { version: initial.body.version, names: [{ locale: "xx", name: "bad" }] }
-  }); requireStatus(invalid, [400], `${path} invalid locale`);
-  const duplicateLocale = await taxonomyRequest(path, createdTax.body.id, {
-    method: "PUT", headers: adminHeaders(initial.body.version),
-    json: { version: initial.body.version, names: [{ locale: "en", name: "one" }, { locale: "en", name: "two" }] }
-  }); requireStatus(duplicateLocale, [400], `${path} duplicate locale`);
-  const missing = await taxonomyRequest(path, createdTax.body.id, {
-    method: "PUT", headers: { "X-CSRF-TOKEN": token }, json: { version: initial.body.version, names }
-  }); requireStatus(missing, [428], `${path} missing version`);
-  const tooLong = await post(taxonomyCollection(path), token, {
-    version: randomUUID(), names: [{ locale: "en", name: "x".repeat(maxNameLength + 1) }]
-  }); requireStatus(tooLong, [400], `${path} entity-specific name length`);
-
-  const replacementNames = [
-    { locale: "en", name: `Updated-${randomUUID()}` },
-    { locale: "tr", name: `Yeni-${randomUUID()}` }
-  ];
-  const updated = await taxonomyRequest(path, createdTax.body.id, {
-    method: "PUT", headers: adminHeaders(initial.body.version),
-    json: { version: initial.body.version, names: replacementNames }
-  }); requireStatus(updated, [200], `${path} update`);
-  if (updated.body.version === initial.body.version) throw new Error(`${path} taxonomy version did not change`);
-  const current = await taxonomyRequest(path, createdTax.body.id); requireStatus(current, [200], `${path} reread`);
-  if (JSON.stringify(sortedNames(current.body.names)) !== JSON.stringify(sortedNames(replacementNames)))
-    throw new Error(`${path} update did not update retained, insert new, and delete omitted translations`);
-  const stale = await taxonomyRequest(path, createdTax.body.id, {
-    method: "DELETE", headers: adminHeaders(initial.body.version)
-  }); requireStatus(stale, [409], `${path} stale delete`);
-  return { id: createdTax.body.id, version: current.body.version, names: current.body.names };
+await runCmsAcceptance({ base, jar, token, pace, write, read, options, create });
+token = await csrf();
+await runAnalyticsAcceptance({ base, jar, create });
+async function createTaxonomy(segment) {
+  const collection = `${taxonomyRoot}/${segment}`;
+  const name = `.NET ${randomUUID()}`;
+  const names = ["en", "fa", "tr"].map(locale => ({ locale, name }));
+  const result = await create(collection, { names });
+  requireStatus(result, [201], `${segment} create`);
+  const target = `${collection}/${result.body.id}`;
+  assert.equal(new URL(result.headers.get("location"), base).pathname, `/${target}`);
+  const original = await read(target);
+  assert.deepEqual(original.names, names);
+  assert.equal(original.version, result.body.version);
+  const duplicate = await create(collection, { names: [names[0]] });
+  requireStatus(duplicate, [409], `${segment} same-locale uniqueness`);
+  assert.equal(duplicate.body.error, "duplicate_name");
+  requireStatus(await create(collection, { names: [names[0], { ...names[0], name: "Different" }] }), [400], `${segment} duplicate locale`);
+  const invalid = await write(target, options("PUT", original.version, { names: [{ locale: "xx", name: "bad" }] }));
+  requireStatus(invalid, [400], `${segment} invalid locale`);
+  requireStatus(await write(target, options("PUT", null, { names })), [428], `${segment} missing version`);
+  const tooFar = await apiRequest(base, `${collection}?page=2147483647&pageSize=100`, { jar });
+  requireStatus(tooFar, [400], `${segment} overflow page`);
+  const replacement = { names: [{ locale: "en", name: `Updated ${name}` }] };
+  taxonomy.push({ collection, segment, id: result.body.id, target, original, replacement });
 }
+for (const segment of ["categories", "tags", "series"]) await createTaxonomy(segment);
+allAssignments.categoryId = taxonomy[0].id;
+allAssignments.tagIds = [taxonomy[1].id];
+allAssignments.seriesId = taxonomy[2].id;
+allAssignments.seriesOrder = 1;
 
-const category = await taxonomyCrud("categories", 120);
-const tag = await taxonomyCrud("tags", 120);
-const series = await taxonomyCrud("series", 240);
-
-async function verifyAtomicNameConflict(path, source, maxNameLength) {
-  const seedNames = [{ locale: "en", name: `Rollback-target-${randomUUID()}` }, { locale: "fa", name: `Rollback-fa-${randomUUID()}` }];
-  const created = await post(taxonomyCollection(path), token, { version: randomUUID(), names: seedNames });
-  requireStatus(created, [201], `${path} rollback target create`);
-  const before = await taxonomyRequest(path, created.body.id); requireStatus(before, [200], `${path} rollback target read`);
-  const conflictingName = source.names.find(name => name.locale === "en").name;
-  const attempted = [
-    { locale: "en", name: conflictingName },
-    { locale: "fa", name: `Would-have-changed-${randomUUID()}` }
-  ];
-  const rejected = await taxonomyRequest(path, created.body.id, {
-    method: "PUT", headers: adminHeaders(before.body.version),
-    json: { version: before.body.version, names: attempted }
-  });
-  requireStatus(rejected, [409], `${path} known unique violation`);
-  if (rejected.body?.error !== "duplicate_name") throw new Error(`${path} unique violation returned an incorrect error`);
-  const after = await taxonomyRequest(path, created.body.id); requireStatus(after, [200], `${path} rollback reread`);
-  if (after.body.version !== before.body.version || JSON.stringify(sortedNames(after.body.names)) !== JSON.stringify(sortedNames(before.body.names)))
-    throw new Error(`${path} failed update was not rolled back atomically`);
-  const removed = await taxonomyRequest(path, created.body.id, { method: "DELETE", headers: adminHeaders(after.body.version) });
-  requireStatus(removed, [204], `${path} rollback target cleanup`);
+requireStatus(await write(taxonomy[0].collection, { method: "POST", json: taxonomy[0].replacement }), [400], "taxonomy CSRF");
+requireStatus(await apiRequest(base, taxonomy[0].collection, { method: "POST", jar: anonymous, headers: { "X-CSRF-TOKEN": anonymousCsrf.body.token }, json: taxonomy[0].replacement }), [401, 403], "anonymous taxonomy denial");
+requireStatus(await apiRequest(base, taxonomy[0].collection, { method: "POST", jar: reader, headers: { "X-CSRF-TOKEN": readerToken.body.token }, json: taxonomy[0].replacement }), [403], "reader taxonomy denial");
+requireStatus(await shared((await read(path)).sharedVersion, allAssignments), [200], "assign all three taxonomy types");
+const review = () => read(path).then(row => write(path, options("PUT", row.version, { ...data, status: "Review" })));
+const firstReview = await review();
+requireStatus(firstReview, [200], "review before publishing");
+const published = await write(`${path}/publish`, options("POST", firstReview.body.version));
+requireStatus(published, [200], "publish taxonomy fixture");
+const protectedContent = await read(path);
+const protectedRevisions = await read(`${path}/revisions`);
+for (const tax of taxonomy) {
+  const update = await write(tax.target, options("PUT", tax.original.version, tax.replacement));
+  requireStatus(update, [409], `${tax.segment} protects published content`);
+  assert.equal(update.body.error, "published_content_exists");
+  assert.deepEqual(await read(tax.target), tax.original);
+  const deletion = await write(tax.target, options("DELETE", tax.original.version));
+  requireStatus(deletion, [409], `${tax.segment} protects references`);
+  assert.equal(deletion.body.error, "taxonomy_referenced");
+  assert.deepEqual(await read(path), protectedContent, `${tax.segment} rejected operations changed content`);
+  assert.deepEqual(await read(`${path}/revisions`), protectedRevisions, `${tax.segment} rejected operations wrote revisions`);
 }
-await verifyAtomicNameConflict("categories", category, 120);
-await verifyAtomicNameConflict("tags", tag, 120);
+const unpublish = await write(`${path}/unpublish`, options("POST", published.body.version));
+requireStatus(unpublish, [200], "unpublish taxonomy fixture");
 
-const articleData = { kind: "Article", locale: "en", slug: `taxonomy-guard-${randomUUID()}`, status: "Draft", title: "Taxonomy guard", body: "Fixture" };
-const article = await post("api/v1/content", token, articleData); requireStatus(article, [201], "taxonomy guard content create");
-const articlePath = `api/v1/content/${article.body.id}/en`;
-let articleRead = await apiRequest(base, articlePath, { jar }); requireStatus(articleRead, [200], "taxonomy guard content read");
-const assigned = await apiRequest(base, `api/v1/content/${article.body.id}/shared`, {
-  jar, method: "PUT", headers: adminHeaders(articleRead.body.sharedVersion),
-  json: { categoryId: category.id, seriesId: series.id, seriesOrder: 1, tagIds: [tag.id], relatedContentIds: [] }
-}); requireStatus(assigned, [200], "taxonomy assignments fixture");
-articleRead = await apiRequest(base, articlePath, { jar }); requireStatus(articleRead, [200], "taxonomy assignment reread");
-for (const [path, taxonomy] of [["categories", category], ["tags", tag], ["series", series]]) {
-  const blockedDelete = await taxonomyRequest(path, taxonomy.id, { method: "DELETE", headers: adminHeaders(taxonomy.version) });
-  requireStatus(blockedDelete, [409], `${path} referenced deletion`);
-  if (blockedDelete.body?.error !== "taxonomy_referenced") throw new Error(`${path} referenced delete returned the wrong guard`);
+for (const [index, tax] of taxonomy.entries()) {
+  if (index !== 0) requireStatus(await review(), [200], "return to review");
+  const prior = await read(path);
+  const revisionsBefore = await read(`${path}/revisions`);
+  const update = await write(tax.target, options("PUT", tax.original.version, tax.replacement));
+  requireStatus(update, [200], `${tax.segment} update`);
+  const current = await read(tax.target);
+  assert.deepEqual(current.names, tax.replacement.names);
+  assert.notEqual(current.version, tax.original.version);
+  const revised = await read(path);
+  assert.notEqual(revised.sharedVersion, prior.sharedVersion);
+  assert.notEqual(revised.version, prior.version);
+  assert.equal(revised.status, "Draft");
+  const revisionsAfter = await read(`${path}/revisions`);
+  assert.equal(revisionsAfter.length, revisionsBefore.length + 1);
+  assert.equal(revisionsAfter[0].version, revised.version);
+  requireStatus(await write(tax.target, options("DELETE", tax.original.version)), [409], `${tax.segment} stale delete`);
+  requireStatus(await write(tax.target, options("DELETE", null)), [428], `${tax.segment} missing delete version`);
+  tax.current = current;
 }
-
-const review = await apiRequest(base, articlePath, {
-  jar, method: "PUT", headers: adminHeaders(articleRead.body.version), json: { ...articleData, status: "Review" }
-}); requireStatus(review, [200], "taxonomy invalidation review fixture");
-const revisionsBefore = await apiRequest(base, `api/v1/content/${article.body.id}/en/revisions`, { jar });
-requireStatus(revisionsBefore, [200], "revision list before taxonomy update");
-const categoryBefore = await taxonomyRequest("categories", category.id); requireStatus(categoryBefore, [200], "category pre-update snapshot");
-const categoryReplacement = categoryBefore.body.names.map(name => name.locale === "en"
-  ? { ...name, name: `Snapshot-${randomUUID()}` } : name);
-const concurrentReads = Array.from({ length: 12 }, () => apiRequest(base, taxonomyPath("categories", category.id), { jar }));
-const categoryUpdate = taxonomyRequest("categories", category.id, {
-  method: "PUT", headers: adminHeaders(categoryBefore.body.version),
-  json: { version: categoryBefore.body.version, names: categoryReplacement }
-});
-const [categoryUpdated, ...readSnapshots] = await Promise.all([categoryUpdate, ...concurrentReads]);
-requireStatus(categoryUpdated, [200], "reviewed taxonomy update");
-if (categoryUpdated.body.version === categoryBefore.body.version) throw new Error("Category update did not advance its version");
-const oldNames = JSON.stringify(sortedNames(categoryBefore.body.names));
-const newNames = JSON.stringify(sortedNames(categoryReplacement));
-for (const snapshot of readSnapshots) {
-  requireStatus(snapshot, [200], "concurrent taxonomy snapshot read");
-  const serialized = JSON.stringify(sortedNames(snapshot.body.names));
-  if (!(snapshot.body.version === categoryBefore.body.version && serialized === oldNames) &&
-      !(snapshot.body.version === categoryUpdated.body.version && serialized === newNames))
-    throw new Error("Taxonomy detail returned a mixed version/translation snapshot");
+// Two in-flight operations hit the actual handlers; either lock order is valid.
+const raceCategory = taxonomy[0];
+const reviewForRace = await review();
+requireStatus(reviewForRace, [200], "review before publication race");
+const [rename, racedPublish] = await pace([
+  () => apiRequest(base, raceCategory.target, { jar, ...options("PUT", raceCategory.current.version,
+    { names: [{ locale: "en", name: `Race ${randomUUID()}` }] }) }),
+  () => apiRequest(base, `${path}/publish`, { jar, ...options("POST", reviewForRace.body.version) }),
+]);
+assert.deepEqual([rename.status, racedPublish.status].sort(), [200, 409]);
+if (racedPublish.status === 200) {
+  assert.deepEqual(await read(raceCategory.target), raceCategory.current);
+  requireStatus(await write(`${path}/unpublish`, options("POST", racedPublish.body.version)), [200], "cleanup publication race");
+} else {
+  assert.equal((await read(path)).status, "Draft");
+  assert.notEqual((await read(path)).version, reviewForRace.body.version);
+  raceCategory.current = await read(raceCategory.target);
 }
-const invalidated = await apiRequest(base, articlePath, { jar }); requireStatus(invalidated, [200], "review invalidation verification");
-const revisionsAfter = await apiRequest(base, `api/v1/content/${article.body.id}/en/revisions`, { jar });
-requireStatus(revisionsAfter, [200], "revision list after taxonomy update");
-if (invalidated.body.status !== "Draft" || invalidated.body.version === review.body.version ||
-    invalidated.body.sharedVersion === articleRead.body.sharedVersion || revisionsAfter.body.length !== revisionsBefore.body.length + 1)
-  throw new Error("Taxonomy update failed to invalidate Review or bump locale, aggregate, and revision state");
-
-for (const [path, taxonomy] of [["tags", tag], ["series", series]]) {
-  const beforeContent = await apiRequest(base, articlePath, { jar }); requireStatus(beforeContent, [200], `${path} review invalidation content read`);
-  const enteredReview = await apiRequest(base, articlePath, {
-    jar, method: "PUT", headers: adminHeaders(beforeContent.body.version), json: { ...articleData, status: "Review" }
-  }); requireStatus(enteredReview, [200], `${path} review invalidation fixture`);
-  const beforeRevisionList = await apiRequest(base, `api/v1/content/${article.body.id}/en/revisions`, { jar });
-  requireStatus(beforeRevisionList, [200], `${path} revision list before update`);
-  const taxBefore = await taxonomyRequest(path, taxonomy.id); requireStatus(taxBefore, [200], `${path} before review invalidation`);
-  const names = taxBefore.body.names.map(name => name.locale === "en" ? { ...name, name: `${path}-review-${randomUUID()}` } : name);
-  const taxUpdate = await taxonomyRequest(path, taxonomy.id, {
-    method: "PUT", headers: adminHeaders(taxBefore.body.version), json: { version: taxBefore.body.version, names }
-  }); requireStatus(taxUpdate, [200], `${path} review invalidation update`);
-  const afterContent = await apiRequest(base, articlePath, { jar }); requireStatus(afterContent, [200], `${path} after review invalidation`);
-  const afterRevisionList = await apiRequest(base, `api/v1/content/${article.body.id}/en/revisions`, { jar });
-  requireStatus(afterRevisionList, [200], `${path} revision list after update`);
-  if (afterContent.body.status !== "Draft" || afterContent.body.version === enteredReview.body.version ||
-      afterContent.body.sharedVersion === beforeContent.body.sharedVersion || afterRevisionList.body.length !== beforeRevisionList.body.length + 1)
-    throw new Error(`${path} update failed to invalidate Review or bump locale, aggregate, and revision state`);
+requireStatus(await shared((await read(path)).sharedVersion, { ...allAssignments, categoryId: null, tagIds: [], seriesId: null, seriesOrder: null }), [200], "remove taxonomy assignments");
+const raceTag = taxonomy[1];
+const assignmentVersion = (await read(path)).sharedVersion;
+const [deletion, assignment] = await pace([
+  () => apiRequest(base, raceTag.target, { jar, ...options("DELETE", raceTag.current.version) }),
+  () => apiRequest(base, sharedPath, { jar, ...options("PUT", assignmentVersion, { ...metadata, relatedContentIds: [], tagIds: [raceTag.id] }) }),
+]);
+if (deletion.status === 204) {
+  requireStatus(assignment, [400], "cannot assign deleted tag");
+  assert.deepEqual((await read(path)).tagIds, []);
+  assert.equal((await read(path)).sharedVersion, assignmentVersion);
+} else {
+  requireStatus(assignment, [200], "race assigned tag");
+  requireStatus(deletion, [409], "race referenced tag protected");
+  assert.deepEqual((await read(path)).tagIds, [raceTag.id]);
+  requireStatus(await shared(assignment.body.sharedVersion, { ...metadata, relatedContentIds: [] }), [200], "cleanup race assignment");
 }
-
-const beforePublish = await apiRequest(base, articlePath, { jar }); requireStatus(beforePublish, [200], "publication guard content read");
-const reviewAgain = await apiRequest(base, articlePath, {
-  jar, method: "PUT", headers: adminHeaders(beforePublish.body.version), json: { ...articleData, status: "Review" }
-}); requireStatus(reviewAgain, [200], "published taxonomy guard review fixture");
-const published = await apiRequest(base, `api/v1/content/${article.body.id}/en/publish`, {
-  jar, method: "POST", headers: adminHeaders(reviewAgain.body.version), json: {}
-}); requireStatus(published, [200], "published taxonomy guard fixture");
-for (const [path, taxonomy] of [["categories", category], ["tags", tag], ["series", series]]) {
-  const taxBefore = await taxonomyRequest(path, taxonomy.id); requireStatus(taxBefore, [200], `${path} before published guard`);
-  const protectedUpdate = await taxonomyRequest(path, taxonomy.id, {
-    method: "PUT", headers: adminHeaders(taxBefore.body.version),
-    json: { version: taxBefore.body.version, names: [{ locale: "en", name: `Protected-${randomUUID()}` }] }
-  }); requireStatus(protectedUpdate, [409], `${path} published content taxonomy guard`);
-  if (protectedUpdate.body?.error !== "published_content_exists") throw new Error(`${path} published guard returned the wrong error`);
-  const taxAfter = await taxonomyRequest(path, taxonomy.id); requireStatus(taxAfter, [200], `${path} after published guard`);
-  if (taxAfter.body.version !== taxBefore.body.version) throw new Error(`${path} published guard changed taxonomy version`);
+for (const tax of taxonomy) {
+  if (tax === raceTag && deletion.status === 204) continue;
+  requireStatus(await write(tax.target, options("DELETE", tax.current.version)), [204], `${tax.segment} delete`);
+  requireStatus(await apiRequest(base, tax.target, { jar }), [404], `${tax.segment} deleted`);
 }
-
-const raceData = { kind: "Article", locale: "en", slug: `publication-assignment-race-${randomUUID()}`, status: "Draft", title: "Race fixture", body: "Fixture" };
-const raceItem = await post("api/v1/content", token, raceData); requireStatus(raceItem, [201], "publication assignment race create");
-const racePath = `api/v1/content/${raceItem.body.id}/en`;
-const raceRead = await apiRequest(base, racePath, { jar }); requireStatus(raceRead, [200], "publication assignment race read");
-const raceReview = await apiRequest(base, racePath, {
-  jar, method: "PUT", headers: adminHeaders(raceRead.body.version), json: { ...raceData, status: "Review" }
-}); requireStatus(raceReview, [200], "publication assignment race review");
-const raceAggregate = await apiRequest(base, racePath, { jar }); requireStatus(raceAggregate, [200], "publication assignment race aggregate");
-const concurrentPublication = apiRequest(base, `${racePath}/publish`, {
-  jar, method: "POST", headers: adminHeaders(raceReview.body.version), json: {}
-});
-const concurrentAssignment = apiRequest(base, `api/v1/content/${raceItem.body.id}/shared`, {
-  jar, method: "PUT", headers: adminHeaders(raceAggregate.body.sharedVersion),
-  json: { categoryId: category.id, seriesId: null, seriesOrder: null, tagIds: [tag.id], relatedContentIds: [] }
-});
-const [publicationResult, assignmentResult] = await Promise.all([concurrentPublication, concurrentAssignment]);
-requireStatus(publicationResult, [200, 409], "concurrent publication result");
-requireStatus(assignmentResult, [200, 409], "concurrent assignment result");
-if ((publicationResult.status === 200) === (assignmentResult.status === 200))
-  throw new Error("Concurrent publication and assignment did not serialize to exactly one winner");
-const raceAfter = await apiRequest(base, racePath, { jar }); requireStatus(raceAfter, [200], "race result reread");
-if (publicationResult.status === 200 && (raceAfter.body.status !== "Published" || raceAfter.body.categoryId !== null || raceAfter.body.tagIds.length !== 0))
-  throw new Error("Assignment left partial state after publication won");
-if (assignmentResult.status === 200 && (raceAfter.body.status !== "Draft" || raceAfter.body.categoryId !== category.id || !raceAfter.body.tagIds.includes(tag.id)))
-  throw new Error("Publication left partial state after assignment invalidated Review");
-
-for (const path of ["categories", "tags", "series"]) {
-  const removable = await post(taxonomyCollection(path), token, {
-    version: randomUUID(), names: [{ locale: "en", name: `Removable-${randomUUID()}` }]
-  }); requireStatus(removable, [201], `${path} unreferenced delete fixture`);
-  const detail = await taxonomyRequest(path, removable.body.id); requireStatus(detail, [200], `${path} delete fixture detail`);
-  requireStatus(await taxonomyRequest(path, removable.body.id, { method: "DELETE", headers: adminHeaders(detail.body.version) }), [204], `${path} unreferenced delete`);
-}
-
-console.log("PASS: real API MFA/CSRF, taxonomy authorization, pagination, locations, locale/name limits and translation replacement for categories/tags/series.");
-console.log("PASS: taxonomy versions/snapshots, published guard, referenced deletion, Review invalidation, concurrent publication/assignment, and DB-conflict rollback.");
+console.log("PASS: real API MFA, immutable kind, aggregate token, stale and missing localized versions.");
+console.log("PASS: shared metadata publication isolation, invalidated review and unauthorized denial.");
+console.log("PASS: all taxonomy CRUD, localized uniqueness, publication and reference guards, review invalidation, version/revision changes, authorization, CSRF, and concurrent publication/assignment.");

@@ -1,3 +1,4 @@
+import type { PublicHomeSection } from "@/content/cms-contract";
 import type { Locale, LocalizedText } from "@/i18n/locales";
 import { getPublicItem, listPublicItems, type ApiPublicItem, ContentServiceUnavailableError } from "@/content/api-provider";
 
@@ -16,6 +17,7 @@ export type HomeCard = Readonly<{
 
 export type HomeContent = Readonly<{
   available: boolean;
+  sections?: PublicHomeSection[];
   hero: Readonly<{
     eyebrow: LocalizedText;
     title: LocalizedText;
@@ -58,7 +60,7 @@ function cardFromItem(item: ApiPublicItem, kind: "projects" | "articles" | "reso
     title: localized(locale, item.title),
     summary: localized(locale, item.summary ?? ""),
     href: `/${item.locale}/${path}/${encodeURIComponent(item.slug)}`,
-    category: undefined,
+    category: item.category ? localized(locale, item.category) : undefined,
   };
 }
 
@@ -67,7 +69,7 @@ async function fetchPageOrNull(kind: "Page", locale: Locale, slug: string): Prom
 }
 
 async function fetchListOrNull(kind: "Page" | "Article" | "Project" | "Resource", locale: Locale): Promise<readonly ApiPublicItem[]> {
-  return await listPublicItems(kind, locale);
+  return await listPublicItems(kind, locale, true);
 }
 
 export const getHomeContent: HomeContentProvider = async (locale) => {
@@ -108,12 +110,13 @@ export const getHomeContent: HomeContentProvider = async (locale) => {
     };
   }
 
+  const home = homePage?.structured?.home;
   const primaryHref = homePage?.heroPrimaryActionHref ?? "";
   const secondaryHref = homePage?.heroSecondaryActionHref ?? "";
   const hero = homePage ? {
     eyebrow: localized(locale, homePage.summary ?? ""),
     title: localized(locale, homePage.title),
-    summary: localized(locale, homePage.body ?? ""),
+    summary: localized(locale, home?.heroSubtitle ?? homePage.body ?? ""),
     ...(homePage.heroPrimaryActionLabel && isSafeUrl(primaryHref) ? {
       primaryAction: {
         label: localized(locale, homePage.heroPrimaryActionLabel),
@@ -128,13 +131,15 @@ export const getHomeContent: HomeContentProvider = async (locale) => {
     } : {}),
   } : null;
 
-  const profile = aboutPage ? {
-    title: localized(locale, aboutPage.title),
-    summary: localized(locale, aboutPage.summary ?? ""),
-    imageAlt: localized(locale, aboutPage.imageAltText ?? aboutPage.title),
+  const profile = aboutPage || home?.profileIntroduction ? {
+    title: localized(locale, aboutPage?.title ?? ""),
+    summary: localized(locale, home?.profileIntroduction ?? aboutPage?.summary ?? ""),
+    imageAlt: localized(locale, aboutPage?.imageAltText ?? aboutPage?.title ?? ""),
   } : null;
 
-  const contactAction = contactPage ? {
+  const contactAction = home?.contactLabel && home.contactHref && isSafeUrl(home.contactHref) ? {
+    label: localized(locale, home.contactLabel), href: home.contactHref,
+  } : !home && contactPage ? {
     label: localized(locale, contactPage.title),
     href: `/${locale}/contact`,
   } : null;
@@ -145,6 +150,7 @@ export const getHomeContent: HomeContentProvider = async (locale) => {
 
   return {
     available: true,
+    sections: home?.sections,
     hero,
     profile,
     featuredProjects,

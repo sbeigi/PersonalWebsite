@@ -1,3 +1,4 @@
+import type { PublicMetadata } from "@/content/cms-contract";
 import type { Locale, LocalizedText } from "@/i18n/locales";
 import { getPublicItem, listPublicItems } from "@/content/api-provider";
 
@@ -33,6 +34,8 @@ export type PublishedArticle = Readonly<{
   readingMinutes: number;
   category?: string;
   author?: string;
+  metadata?: PublicMetadata;
+  imageAlt?: string | null;
   blocks: readonly ArticleBlock[];
 }>;
 
@@ -111,6 +114,11 @@ function articleFromApi(item: Awaited<ReturnType<typeof getPublicItem>>, locale:
     seoDescription: item.seo?.description,
     publishedAt: item.publishedAt ?? "",
     readingMinutes: Math.ceil(wordCount / 200),
+    category: item.metadata?.category?.name ?? item.category ?? undefined,
+    author: item.metadata?.authorName ?? undefined,
+    updatedAt: item.metadata?.updatedAt,
+    imageAlt: item.imageAltText,
+    metadata: item.metadata,
     blocks,
   };
 }

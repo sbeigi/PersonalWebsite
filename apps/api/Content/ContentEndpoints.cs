@@ -12,8 +12,7 @@ namespace PersonalBranding.Api.Content;
 public sealed record ContentWriteRequest(string Kind, string Locale, string Slug, string Status, string Title, string? Summary, string Body, string? SeoTitle, string? SeoDescription, string? ImageAltText, bool IsFeatured, int? FeaturedOrder, string? HeroPrimaryActionLabel, string? HeroPrimaryActionHref, string? HeroSecondaryActionLabel, string? HeroSecondaryActionHref);
 public sealed record PreviewTokenPayload(Guid ContentId, string Locale, long ExpiresAtUnix);
 public sealed record SharedMetadataRequest([property: System.Text.Json.Serialization.JsonRequired] Guid? CategoryId, [property: System.Text.Json.Serialization.JsonRequired] Guid? SeriesId, [property: System.Text.Json.Serialization.JsonRequired] int? SeriesOrder, [property: System.Text.Json.Serialization.JsonRequired] Guid[]? TagIds, [property: System.Text.Json.Serialization.JsonRequired] Guid[]? RelatedContentIds);
-internal sealed record RevisionSnapshot(string? Locale, string? Slug, string? Title, string? Summary, string? Body, string? SeoTitle, string? SeoDescription, string? ImageAltText, bool IsFeatured, int? FeaturedOrder, string? HeroPrimaryActionLabel, string? HeroPrimaryActionHref, string? HeroSecondaryActionLabel, string? HeroSecondaryActionHref);
-public static class ContentEndpoints
+public static partial class ContentEndpoints
 {
     private static readonly string[] Locales = ["fa", "en", "tr"];
     private static readonly string[] Kinds = ["Page", "Article", "Project", "Resource"];
@@ -27,6 +26,10 @@ public static class ContentEndpoints
         api.MapGet("/content", AdminList).RequireAuthorization("AdminMfa");
         api.MapGet("/content/{id:guid}/{locale}", AdminRead).RequireAuthorization("AdminMfa");
         api.MapPost("/content/{id:guid}/{locale}", CreateTranslation).RequireAuthorization("AdminMfa").AddEndpointFilter<EditorialLockFilter>();
+        api.MapGet("/content/{id:guid}/{locale}/structured", ReadStructured).RequireAuthorization("AdminMfa");
+        api.MapPut("/content/{id:guid}/{locale}/structured", WriteStructured).RequireAuthorization("AdminMfa").RequireRateLimiting("write").AddEndpointFilter<EditorialLockFilter>();
+        api.MapGet("/content/{id:guid}/{locale}/article", ReadArticleMetadata).RequireAuthorization("AdminMfa");
+        api.MapPut("/content/{id:guid}/{locale}/article", WriteArticleMetadata).RequireAuthorization("AdminMfa").RequireRateLimiting("write").AddEndpointFilter<EditorialLockFilter>();
         api.MapGet("/content/{id:guid}/{locale}/revisions", Revisions).RequireAuthorization("AdminMfa");
         api.MapPost("/content/{id:guid}/{locale}/revisions/{revisionId:guid}/restore", RestoreRevision).RequireAuthorization("AdminMfa").RequireRateLimiting("write").AddEndpointFilter<EditorialLockFilter>();
         api.MapPost("/content/{id:guid}/{locale}/preview-token", CreatePreviewToken).RequireAuthorization("AdminMfa");
@@ -38,30 +41,53 @@ public static class ContentEndpoints
         api.MapPost("/content/{id:guid}/{locale}/archive", Archive).RequireAuthorization("AdminMfa").AddEndpointFilter<EditorialLockFilter>();
         api.MapPost("/content/{id:guid}/{locale}/restore", Restore).RequireAuthorization("AdminMfa").AddEndpointFilter<EditorialLockFilter>();
     }
-    private static async Task<IResult> PublicList(string kind, string locale, AppDbContext db, HttpContext ctx, CancellationToken ct)
+    private static async Task<IResult> PublicList(string kind, string locale, [AsParameters] ContentListQuery filters, AppDbContext db, HttpContext ctx, CancellationToken ct)
     {
-        if (!Enum.TryParse<ContentKind>(kind, true, out var parsedKind) || !Locales.Contains(locale)) return Results.NotFound();
+        if (!Kinds.Contains(kind, StringComparer.OrdinalIgnoreCase) || !Locales.Contains(locale)) return Results.NotFound();
+        if (!filters.TryPage(out var offset, out var limit)) return Results.BadRequest(new { error = "invalid_pagination_or_filter" });
+        var parsedKind = Enum.Parse<ContentKind>(kind, true);
         ctx.Response.Headers.CacheControl = "no-store";
-        var items = await db.ContentVariants.AsNoTracking().Where(x => x.Locale == locale && x.Status == PublicationStatus.Published && x.ContentItem.Kind == parsedKind)
-            .OrderByDescending(x => x.IsFeatured ? 1 : 0).ThenByDescending(x => x.FeaturedOrder).ThenByDescending(x => x.PublishedAt).Take(100).Select(x => new { id = x.ContentItemId, kind = x.ContentItem.Kind.ToString(), x.Locale, x.Slug, x.Title, summary = x.Summary ?? string.Empty, x.PublishedAt, x.Version, x.IsFeatured, x.FeaturedOrder }).ToListAsync(ct);
-        return Results.Ok(new { items });
+        var query = filters.Filter(db.ContentVariants.AsNoTracking().Where(x => x.Locale == locale
+            && x.Status == PublicationStatus.Published && x.ContentItem.Kind == parsedKind), db);
+        var items = await query.OrderByDescending(x => x.IsFeatured)
+            .ThenBy(x => x.FeaturedOrder == null).ThenByDescending(x => x.FeaturedOrder)
+            .ThenByDescending(x => x.PublishedAt).ThenBy(x => x.Id).Skip(offset).Take(limit + 1)
+            .Select(x => new { id = x.ContentItemId, kind = x.ContentItem.Kind.ToString(), x.Locale, x.Slug, x.Title, x.Summary,
+                x.PublishedAt, x.Version, x.IsFeatured, x.FeaturedOrder,
+                category = db.Set<ContentCategoryTranslation>().Where(c => c.CategoryId == x.ContentItem.CategoryId && c.Locale == x.Locale)
+                    .Select(c => c.Name).FirstOrDefault() }).ToListAsync(ct);
+        return Results.Ok(new { items = items.Take(limit), page = filters.Page ?? 1, pageSize = limit, hasMore = items.Count > limit });
     }
     private static async Task<IResult> PublicRead(string kind, string locale, string slug, AppDbContext db, HttpContext ctx, CancellationToken ct)
     {
-        if (!Enum.TryParse<ContentKind>(kind, true, out var parsedKind) || !Locales.Contains(locale)) return Results.NotFound();
+        if (!Kinds.Contains(kind, StringComparer.OrdinalIgnoreCase) || !Locales.Contains(locale)) return Results.NotFound();
+        var parsedKind = Enum.Parse<ContentKind>(kind, true);
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         var row = await db.ContentVariants.AsNoTracking().Include(x => x.ContentItem).FirstOrDefaultAsync(x => x.Locale == locale && x.Slug == slug && x.Status == PublicationStatus.Published && x.ContentItem.Kind == parsedKind, ct);
         if (row is null) return Results.NotFound();
         ctx.Response.Headers.CacheControl = "no-store";
-        return Results.Json(new { id = row.ContentItemId, variantId = row.Id, kind = row.ContentItem.Kind.ToString(), locale = row.Locale, slug = row.Slug, title = row.Title, summary = row.Summary, body = row.Body, seo = new { title = row.SeoTitle, description = row.SeoDescription }, imageAlt = row.ImageAltText, imageAltText = row.ImageAltText, isFeatured = row.IsFeatured, featuredOrder = row.FeaturedOrder, heroPrimaryActionLabel = row.HeroPrimaryActionLabel, heroPrimaryActionHref = row.HeroPrimaryActionHref, heroSecondaryActionLabel = row.HeroSecondaryActionLabel, heroSecondaryActionHref = row.HeroSecondaryActionHref, hero = new { primary = new { label = row.HeroPrimaryActionLabel, href = row.HeroPrimaryActionHref }, secondary = new { label = row.HeroSecondaryActionLabel, href = row.HeroSecondaryActionHref } }, publishedAt = row.PublishedAt, version = row.Version });
+        var metadata = await PublicMetadata(db, row, ct);
+        var structured = await PublicStructured(db, row, ct);
+        await transaction.CommitAsync(ct);
+        return Results.Json(new { metadata, structured, id = row.ContentItemId, variantId = row.Id, kind = row.ContentItem.Kind.ToString(), locale = row.Locale, slug = row.Slug, title = row.Title, summary = row.Summary, body = row.Body, seo = new { title = row.SeoTitle, description = row.SeoDescription }, imageAlt = row.ImageAltText, imageAltText = row.ImageAltText, isFeatured = row.IsFeatured, featuredOrder = row.FeaturedOrder, heroPrimaryActionLabel = row.HeroPrimaryActionLabel, heroPrimaryActionHref = row.HeroPrimaryActionHref, heroSecondaryActionLabel = row.HeroSecondaryActionLabel, heroSecondaryActionHref = row.HeroSecondaryActionHref, hero = new { primary = new { label = row.HeroPrimaryActionLabel, href = row.HeroPrimaryActionHref }, secondary = new { label = row.HeroSecondaryActionLabel, href = row.HeroSecondaryActionHref } }, publishedAt = row.PublishedAt, version = row.Version });
     }
-    private static async Task<IResult> AdminList(string? kind, string? locale, string? status, AppDbContext db, HttpContext ctx, CancellationToken ct)
+    private static async Task<IResult> AdminList(string? kind, string? locale, string? status, [AsParameters] ContentListQuery filters,
+        AppDbContext db, HttpContext ctx, CancellationToken ct)
     {
         ctx.Response.Headers.CacheControl = "no-store";
-        var query = db.ContentVariants.AsNoTracking().Include(x => x.ContentItem).AsQueryable();
+        if (!filters.TryPage(out var offset, out var limit) || kind is not null && !Kinds.Contains(kind, StringComparer.OrdinalIgnoreCase)
+            || locale is not null && !Locales.Contains(locale) || status is not null && !States.Contains(status, StringComparer.OrdinalIgnoreCase))
+            return Results.BadRequest(new { error = "invalid_pagination_or_filter" });
+        var query = filters.Filter(db.ContentVariants.AsNoTracking(), db);
         if (kind is not null && Enum.TryParse<ContentKind>(kind, true, out var parsedKind)) query = query.Where(x => x.ContentItem.Kind == parsedKind);
-        if (locale is not null && Locales.Contains(locale)) query = query.Where(x => x.Locale == locale);
+        if (locale is not null) query = query.Where(x => x.Locale == locale);
         if (status is not null && Enum.TryParse<PublicationStatus>(status, true, out var parsedStatus)) query = query.Where(x => x.Status == parsedStatus);
-        return Results.Ok(await query.OrderByDescending(x => x.UpdatedAt).Take(200).Select(x => new { id = x.ContentItemId, ownerId = x.ContentItem.OwnerId, variantId = x.Id, kind = x.ContentItem.Kind.ToString(), x.Locale, x.Slug, status = x.Status.ToString(), x.Title, x.Summary, x.SeoTitle, x.SeoDescription, x.ImageAltText, x.IsFeatured, x.FeaturedOrder, x.HeroPrimaryActionLabel, x.HeroPrimaryActionHref, x.HeroSecondaryActionLabel, x.HeroSecondaryActionHref, x.PublishedAt, x.UpdatedAt, x.Version }).ToListAsync(ct));
+        var items = await query.OrderByDescending(x => x.UpdatedAt).ThenBy(x => x.Id).Skip(offset).Take(limit + 1)
+            .Select(x => new { id = x.ContentItemId, ownerId = x.ContentItem.OwnerId, variantId = x.Id, kind = x.ContentItem.Kind.ToString(),
+                x.Locale, x.Slug, status = x.Status.ToString(), x.Title, x.Summary, x.SeoTitle, x.SeoDescription, x.ImageAltText,
+                x.IsFeatured, x.FeaturedOrder, x.HeroPrimaryActionLabel, x.HeroPrimaryActionHref, x.HeroSecondaryActionLabel,
+                x.HeroSecondaryActionHref, x.PublishedAt, x.UpdatedAt, x.Version }).ToListAsync(ct);
+        return Results.Ok(new { items = items.Take(limit), page = filters.Page ?? 1, pageSize = limit, hasMore = items.Count > limit });
     }
     private static async Task<IResult> AdminRead(Guid id, string locale, AppDbContext db, HttpContext ctx, CancellationToken ct)
     {
@@ -82,8 +108,7 @@ public static class ContentEndpoints
         var now = DateTimeOffset.UtcNow;
         var item = new ContentItem { Kind = Enum.Parse<ContentKind>(req.Kind, true), OwnerId = actor, CreatedAt = now, UpdatedAt = now };
         var row = Make(item.Id, req, now); item.Variants.Add(row); db.ContentItems.Add(item);
-        db.ContentRevisions.Add(Revision(row, p, now));
-        db.AuditRecords.Add(Audit(p, "content.create", item.Id, now)); try { await db.SaveChangesAsync(ct); } catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return Results.Conflict(new { error = "slug_already_exists" }); }
+        db.AuditRecords.Add(Audit(p, "content.create", item.Id, now)); try { await ContentSnapshots.Save(db, [row], p, row.UpdatedAt, ct); } catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return Results.Conflict(new { error = "slug_already_exists" }); }
         return Results.Created($"/api/v1/content/{item.Id}/{row.Locale}", new { id = item.Id, locale = row.Locale, version = row.Version, isFeatured = row.IsFeatured, featuredOrder = row.FeaturedOrder, imageAltText = row.ImageAltText, heroPrimaryActionLabel = row.HeroPrimaryActionLabel, heroPrimaryActionHref = row.HeroPrimaryActionHref, heroSecondaryActionLabel = row.HeroSecondaryActionLabel, heroSecondaryActionHref = row.HeroSecondaryActionHref });
     }
     private static async Task<IResult> CreateTranslation(Guid id, string locale, ContentWriteRequest req, ClaimsPrincipal p, AppDbContext db, CancellationToken ct)
@@ -91,10 +116,12 @@ public static class ContentEndpoints
         if (!Valid(req) || req.Locale != locale || req.Status != "Draft") return Results.ValidationProblem(new Dictionary<string, string[]> { ["request"] = ["New translations start in Draft."] });
         var item = await db.ContentItems.Include(x => x.Variants).FirstOrDefaultAsync(x => x.Id == id, ct); if (item is null) return Results.NotFound();
         if (item.Kind != Enum.Parse<ContentKind>(req.Kind, true)) return Results.BadRequest(new { error = "content_kind_mismatch" });
+        if (item.Kind == ContentKind.Page && item.Variants.Any(x => (x.Slug is "home" or "about" || req.Slug is "home" or "about") && x.Slug != req.Slug))
+            return Results.Conflict(new { error = "page_identity_mismatch" });
         if (item.Variants.Any(x => x.Locale == locale)) return Results.Conflict(new { error = "translation_exists" });
         if (await db.ContentVariants.AnyAsync(x => x.Locale == locale && x.Slug == req.Slug, ct)) return Results.Conflict(new { error = "slug_already_exists" });
         var now = DateTimeOffset.UtcNow; var row = Make(id, req, now); Touch(item, now); db.ContentVariants.Add(row);
-        db.ContentRevisions.Add(Revision(row, p, now)); db.AuditRecords.Add(Audit(p, "content.translation.create", id, now)); try { await db.SaveChangesAsync(ct); } catch (DbUpdateConcurrencyException) { return Results.Conflict(new { error = "version_conflict" }); } catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return Results.Conflict(new { error = "slug_already_exists" }); }
+        db.AuditRecords.Add(Audit(p, "content.translation.create", id, now)); try { await ContentSnapshots.Save(db, [row], p, row.UpdatedAt, ct); } catch (DbUpdateConcurrencyException) { return Results.Conflict(new { error = "version_conflict" }); } catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return Results.Conflict(new { error = "slug_already_exists" }); }
         return Results.Created($"/api/v1/content/{id}/{locale}", new { id, locale, version = row.Version, isFeatured = row.IsFeatured, featuredOrder = row.FeaturedOrder, imageAltText = row.ImageAltText, heroPrimaryActionLabel = row.HeroPrimaryActionLabel, heroPrimaryActionHref = row.HeroPrimaryActionHref, heroSecondaryActionLabel = row.HeroSecondaryActionLabel, heroSecondaryActionHref = row.HeroSecondaryActionHref });
     }
     private static async Task<IResult> Update(Guid id, string locale, ContentWriteRequest req, [FromHeader(Name = "If-Match")] string? ifMatch, ClaimsPrincipal p, AppDbContext db, CancellationToken ct)
@@ -105,43 +132,77 @@ public static class ContentEndpoints
         if (row is null) return Results.NotFound();
         if (row.ContentItem.Kind != Enum.Parse<ContentKind>(req.Kind, true)) return Results.BadRequest(new { error = "content_kind_mismatch" });
         if (row.Version != expected) return Results.Conflict(new { error = "version_conflict", currentVersion = row.Version });
+        if (row.ContentItem.Kind == ContentKind.Page && (row.Slug is "home" or "about" || req.Slug is "home" or "about") && row.Slug != req.Slug)
+            return Results.Conflict(new { error = "page_identity_mismatch" });
         if (!CanEditTransition(row.Status, Enum.Parse<PublicationStatus>(req.Status, true))) return Results.Conflict(new { error = "invalid_workflow_transition" });
         if (await db.ContentVariants.AnyAsync(x => x.Locale == locale && x.Slug == req.Slug && x.Id != row.Id, ct)) return Results.Conflict(new { error = "slug_already_exists" });
         Apply(row, req); row.Version = Guid.NewGuid(); row.UpdatedAt = DateTimeOffset.UtcNow; Touch(row.ContentItem, row.UpdatedAt);
-        db.ContentRevisions.Add(Revision(row, p, row.UpdatedAt));
         db.AuditRecords.Add(Audit(p, "content.update", id, row.UpdatedAt));
-        try { await db.SaveChangesAsync(ct); } catch (DbUpdateConcurrencyException) { return Results.Conflict(new { error = "version_conflict" }); } catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return Results.Conflict(new { error = "slug_already_exists" }); }
+        try { await ContentSnapshots.Save(db, [row], p, row.UpdatedAt, ct); } catch (DbUpdateConcurrencyException) { return Results.Conflict(new { error = "version_conflict" }); } catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return Results.Conflict(new { error = "slug_already_exists" }); }
         return Results.Ok(new { id, locale, version = row.Version, isFeatured = row.IsFeatured, featuredOrder = row.FeaturedOrder, imageAltText = row.ImageAltText, heroPrimaryActionLabel = row.HeroPrimaryActionLabel, heroPrimaryActionHref = row.HeroPrimaryActionHref, heroSecondaryActionLabel = row.HeroSecondaryActionLabel, heroSecondaryActionHref = row.HeroSecondaryActionHref });
     }
     private static async Task<IResult> UpdateShared(Guid id, SharedMetadataRequest req, [FromHeader(Name = "If-Match")] string? ifMatch, ClaimsPrincipal p, AppDbContext db, CancellationToken ct)
     {
         if (!Guid.TryParse(ifMatch?.Trim('"'), out var expected) || expected == Guid.Empty) return Results.StatusCode(428);
-        if (req.TagIds is null || req.RelatedContentIds is null || req.TagIds.Length > 50 || req.RelatedContentIds.Length > 50 || req.TagIds.Distinct().Count() != req.TagIds.Length || req.RelatedContentIds.Distinct().Count() != req.RelatedContentIds.Length || req.RelatedContentIds.Contains(id) || (req.SeriesId is null) != (req.SeriesOrder is null) || (req.SeriesOrder is not null && req.SeriesOrder is < 1 or > 10000))
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["request"] = ["Invalid metadata, duplicate references or invalid series order."] });
         var item = await db.ContentItems.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (item is null) return Results.NotFound();
         if (item.Version != expected) return Results.Conflict(new { error = "version_conflict", currentVersion = item.Version });
-        if (await db.ContentVariants.AnyAsync(x => x.ContentItemId == id && x.Status == PublicationStatus.Published, ct)) return Results.Conflict(new { error = "published_variants_exist" });
-        if (req.SeriesId is not null && item.Kind != ContentKind.Article) return Results.ValidationProblem(new Dictionary<string, string[]> { ["seriesId"] = ["Series is only supported for articles."] });
-        if ((req.CategoryId is not null && !await db.Set<ContentCategory>().AnyAsync(x => x.Id == req.CategoryId, ct)) || (req.SeriesId is not null && !await db.Set<ContentSeries>().AnyAsync(x => x.Id == req.SeriesId, ct)) || await db.Set<ContentTag>().CountAsync(x => req.TagIds.Contains(x.Id), ct) != req.TagIds.Length || await db.ContentItems.CountAsync(x => req.RelatedContentIds.Contains(x.Id), ct) != req.RelatedContentIds.Length)
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["request"] = ["One or more references do not exist."] });
-        if (req.SeriesId is not null && await db.ContentItems.AnyAsync(x => x.Id != id && x.SeriesId == req.SeriesId && x.SeriesOrder == req.SeriesOrder, ct)) return Results.Conflict(new { error = "series_order_conflict" });
-        var oldTags = await db.Set<ContentItemTag>().Where(x => x.ContentItemId == id).ToListAsync(ct);
-        var oldRelations = await db.Set<ContentRelation>().Where(x => x.SourceContentItemId == id).ToListAsync(ct);
-        db.RemoveRange(oldTags.Where(x => !req.TagIds.Contains(x.TagId)));
-        foreach (var tag in req.TagIds.Where(tag => oldTags.All(x => x.TagId != tag))) db.Add(new ContentItemTag { ContentItemId = id, TagId = tag });
-        db.RemoveRange(oldRelations.Where(x => !req.RelatedContentIds.Contains(x.TargetContentItemId)));
-        for (var i = 0; i < req.RelatedContentIds.Length; i++) { var target = req.RelatedContentIds[i]; var existing = oldRelations.Find(x => x.TargetContentItemId == target); if (existing is null) db.Add(new ContentRelation { SourceContentItemId = id, TargetContentItemId = target, DisplayOrder = i }); else existing.DisplayOrder = i; }
-        item.CategoryId = req.CategoryId; item.SeriesId = req.SeriesId; item.SeriesOrder = req.SeriesOrder;
-        var now = DateTimeOffset.UtcNow; Touch(item, now);
-        var reviews = await db.ContentVariants.Where(x => x.ContentItemId == id && x.Status == PublicationStatus.Review).ToListAsync(ct);
-        foreach (var row in reviews) { row.Status = PublicationStatus.Draft; row.Version = Guid.NewGuid(); row.UpdatedAt = now; db.ContentRevisions.Add(Revision(row, p, now)); }
+        if (await db.ContentVariants.AnyAsync(x => x.ContentItemId == id && x.Status == PublicationStatus.Published, ct))
+            return Results.Conflict(new { error = "published_variants_exist" });
+        var error = await ApplyShared(db, item, req, ct);
+        if (error is not null) return error;
+        var now = DateTimeOffset.UtcNow;
+        Touch(item, now);
+        var variants = await db.ContentVariants.Where(x => x.ContentItemId == id).ToListAsync(ct);
+        foreach (var row in variants.Where(x => x.Status == PublicationStatus.Review))
+        {
+            row.Status = PublicationStatus.Draft;
+            row.Version = Guid.NewGuid();
+            row.UpdatedAt = now;
+        }
         db.AuditRecords.Add(Audit(p, "content.shared.update", id, now));
-        try { await db.SaveChangesAsync(ct); }
+        try { await ContentSnapshots.Save(db, variants, p, now, ct); }
         catch (DbUpdateConcurrencyException) { return Results.Conflict(new { error = "version_conflict" }); }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }) { return Results.Conflict(new { error = "assignment_conflict" }); }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation }) { return Results.Conflict(new { error = "reference_changed" }); }
         return Results.Ok(new { id, sharedVersion = item.Version });
+    }
+
+    private static async Task<IResult?> ApplyShared(AppDbContext db, ContentItem item, SharedMetadataRequest request, CancellationToken ct)
+    {
+        var id = item.Id;
+        var tags = request.TagIds;
+        var related = request.RelatedContentIds;
+        if (tags is not { Length: <= 50 } || related is not { Length: <= 50 }
+            || tags.Distinct().Count() != tags.Length || related.Distinct().Count() != related.Length || related.Contains(id)
+            || (request.SeriesId is null) != (request.SeriesOrder is null) || request.SeriesOrder is < 1 or > 10000
+            || request.SeriesId is not null && item.Kind != ContentKind.Article)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["shared"] = ["Invalid shared metadata, duplicate references or series order."] });
+
+        if (request.CategoryId is Guid category && !await db.Set<ContentCategory>().AnyAsync(x => x.Id == category, ct)
+            || request.SeriesId is Guid series && !await db.Set<ContentSeries>().AnyAsync(x => x.Id == series, ct)
+            || await db.Set<ContentTag>().CountAsync(x => tags.Contains(x.Id), ct) != tags.Length
+            || await db.ContentItems.CountAsync(x => related.Contains(x.Id), ct) != related.Length)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["shared"] = ["One or more references do not exist."] });
+        if (request.SeriesId is not null && await db.ContentItems.AnyAsync(x => x.Id != id && x.SeriesId == request.SeriesId && x.SeriesOrder == request.SeriesOrder, ct))
+            return Results.Conflict(new { error = "series_order_conflict" });
+
+        var oldTags = await db.Set<ContentItemTag>().Where(x => x.ContentItemId == id).ToListAsync(ct);
+        var oldRelations = await db.Set<ContentRelation>().Where(x => x.SourceContentItemId == id).ToDictionaryAsync(x => x.TargetContentItemId, ct);
+        db.RemoveRange(oldTags.Where(x => !tags.Contains(x.TagId)));
+        foreach (var tag in tags.Where(tag => oldTags.All(x => x.TagId != tag)))
+            db.Add(new ContentItemTag { ContentItemId = id, TagId = tag });
+        db.RemoveRange(oldRelations.Values.Where(x => !related.Contains(x.TargetContentItemId)));
+        for (var index = 0; index < related.Length; index++)
+        {
+            var target = related[index];
+            if (oldRelations.TryGetValue(target, out var existing)) existing.DisplayOrder = index;
+            else db.Add(new ContentRelation { SourceContentItemId = id, TargetContentItemId = target, DisplayOrder = index });
+        }
+        item.CategoryId = request.CategoryId;
+        item.SeriesId = request.SeriesId;
+        item.SeriesOrder = request.SeriesOrder;
+        return null;
     }
     private static async Task<IResult> Publish(Guid id, string locale, [FromHeader(Name = "If-Match")] string? ifMatch, ClaimsPrincipal p, AppDbContext db, CancellationToken ct)
     {
@@ -149,8 +210,9 @@ public static class ContentEndpoints
         var row = await db.ContentVariants.Include(x => x.ContentItem).FirstOrDefaultAsync(x => x.ContentItemId == id && x.Locale == locale, ct);
         if (row is null) return Results.NotFound(); if (row.Version != expected) return Results.Conflict(new { error = "version_conflict" });
         if (row.Status != PublicationStatus.Review) return Results.Conflict(new { error = "only_review_content_can_be_published" });
-        row.Status = PublicationStatus.Published; row.PublishedAt ??= DateTimeOffset.UtcNow; row.UpdatedAt = DateTimeOffset.UtcNow; row.Version = Guid.NewGuid(); Touch(row.ContentItem, row.UpdatedAt); db.ContentRevisions.Add(Revision(row, p, row.UpdatedAt)); db.AuditRecords.Add(Audit(p, "content.publish", id, row.UpdatedAt));
-        try { await db.SaveChangesAsync(ct); } catch (DbUpdateConcurrencyException) { return Results.Conflict(new { error = "version_conflict" }); }
+        if (await HasUnavailableImages(db, row, ct)) return Results.Conflict(new { error = "media_not_public" });
+        row.Status = PublicationStatus.Published; row.PublishedAt ??= DateTimeOffset.UtcNow; row.UpdatedAt = DateTimeOffset.UtcNow; row.Version = Guid.NewGuid(); Touch(row.ContentItem, row.UpdatedAt); db.AuditRecords.Add(Audit(p, "content.publish", id, row.UpdatedAt));
+        try { await ContentSnapshots.Save(db, [row], p, row.UpdatedAt, ct); } catch (DbUpdateConcurrencyException) { return Results.Conflict(new { error = "version_conflict" }); }
         return Results.Ok(new { id, locale, status = "Published", version = row.Version });
     }
     private static async Task<IResult> Revisions(Guid id, string locale, AppDbContext db, HttpContext ctx, CancellationToken ct)
@@ -159,7 +221,7 @@ public static class ContentEndpoints
         var variant = await db.ContentVariants.AsNoTracking().FirstOrDefaultAsync(x => x.ContentItemId == id && x.Locale == locale, ct); if (variant is null) return Results.NotFound();
         return Results.Ok(await db.ContentRevisions.AsNoTracking().Where(x => x.ContentVariantId == variant.Id).OrderByDescending(x => x.CreatedAt).Take(100).Select(x => new { x.Id, x.Version, x.EditedBy, x.SnapshotJson, x.CreatedAt }).ToListAsync(ct));
     }
-    private static async Task<IResult> RestoreRevision(Guid id, string locale, Guid revisionId, [FromHeader(Name = "If-Match")] string? ifMatch, ClaimsPrincipal p, AppDbContext db, CancellationToken ct)
+    private static async Task<IResult> RestoreRevision(Guid id, string locale, Guid revisionId, [FromHeader(Name = "If-Match")] string? ifMatch, [FromHeader(Name = "If-Match-Shared")] string? ifMatchShared, ClaimsPrincipal p, AppDbContext db, CancellationToken ct)
     {
         if (!Guid.TryParse(ifMatch?.Trim('"'), out var expected)) return Results.StatusCode(428);
         var row = await db.ContentVariants.Include(x => x.ContentItem).FirstOrDefaultAsync(x => x.ContentItemId == id && x.Locale == locale, ct);
@@ -167,17 +229,62 @@ public static class ContentEndpoints
         if (row.Version != expected) return Results.Conflict(new { error = "version_conflict", currentVersion = row.Version });
         var revision = await db.ContentRevisions.AsNoTracking().FirstOrDefaultAsync(x => x.Id == revisionId && x.ContentVariantId == row.Id, ct);
         if (revision is null) return Results.NotFound();
-        RevisionSnapshot? snapshot;
-        try { snapshot = System.Text.Json.JsonSerializer.Deserialize<RevisionSnapshot>(revision.SnapshotJson); }
-        catch (System.Text.Json.JsonException) { return Results.Conflict(new { error = "invalid_revision" }); }
-        if (snapshot is null || snapshot.Locale != locale || snapshot.Slug is null || snapshot.Title is null || snapshot.Body is null) return Results.Conflict(new { error = "invalid_revision" });
-        var request = new ContentWriteRequest(row.ContentItem.Kind.ToString(), locale, snapshot.Slug, "Draft", snapshot.Title, snapshot.Summary, snapshot.Body, snapshot.SeoTitle, snapshot.SeoDescription, snapshot.ImageAltText, snapshot.IsFeatured, snapshot.FeaturedOrder, snapshot.HeroPrimaryActionLabel, snapshot.HeroPrimaryActionHref, snapshot.HeroSecondaryActionLabel, snapshot.HeroSecondaryActionHref);
-        if (!Valid(request)) return Results.Conflict(new { error = "invalid_revision" });
-        if (await db.ContentVariants.AnyAsync(x => x.Locale == locale && x.Slug == request.Slug && x.Id != row.Id, ct)) return Results.Conflict(new { error = "slug_already_exists" });
-        Apply(row, request); row.Version = Guid.NewGuid(); row.UpdatedAt = DateTimeOffset.UtcNow; Touch(row.ContentItem, row.UpdatedAt);
-        db.ContentRevisions.Add(Revision(row, p, row.UpdatedAt)); db.AuditRecords.Add(Audit(p, "content.revision.restore", id, row.UpdatedAt));
-        try { await db.SaveChangesAsync(ct); } catch (DbUpdateConcurrencyException) { return Results.Conflict(new { error = "version_conflict" }); } catch (DbUpdateException ex) when (IsUniqueViolation(ex)) { return Results.Conflict(new { error = "slug_already_exists" }); }
-        return Results.Ok(new { id, locale, status = "Draft", version = row.Version });
+        if (row.Status == PublicationStatus.Published) return Results.Conflict(new { error = "invalid_workflow_transition" });
+        var decoded = ContentSnapshots.Read(revision.SnapshotJson, row);
+        if (decoded is not { } restored || !Valid(restored.Fields)) return Results.Conflict(new { error = "invalid_revision" });
+        var request = restored.Fields;
+        if (row.ContentItem.Kind == ContentKind.Page && (row.Slug is "home" or "about" || request.Slug is "home" or "about") && row.Slug != request.Slug)
+            return Results.Conflict(new { error = "page_identity_mismatch" });
+        if (await db.ContentVariants.AnyAsync(x => x.Locale == locale && x.Slug == request.Slug && x.Id != row.Id, ct))
+            return Results.Conflict(new { error = "slug_already_exists" });
+        var now = DateTimeOffset.UtcNow;
+        var changed = new List<ContentVariant> { row };
+        try
+        {
+            if (restored.Snapshot is { } snapshot)
+            {
+                if (!Guid.TryParse(ifMatchShared?.Trim('"'), out var expectedShared) || expectedShared == Guid.Empty) return Results.StatusCode(428);
+                if (row.ContentItem.Version != expectedShared) return Results.Conflict(new { error = "version_conflict", currentSharedVersion = row.ContentItem.Version });
+                var current = await ContentSnapshots.LoadShared(db, row.ContentItem, ct);
+                var shared = snapshot.Shared;
+                if (shared.TagIds is null || shared.RelatedContentIds is null)
+                    return Results.Conflict(new { error = "invalid_revision" });
+                if (shared.CategoryId != current.CategoryId || shared.SeriesId != current.SeriesId || shared.SeriesOrder != current.SeriesOrder
+                    || !shared.TagIds.ToHashSet().SetEquals(current.TagIds!) || !shared.RelatedContentIds.SequenceEqual(current.RelatedContentIds!))
+                {
+                    if (await db.ContentVariants.AnyAsync(x => x.ContentItemId == id && x.Status == PublicationStatus.Published, ct))
+                        return Results.Conflict(new { error = "published_variants_exist" });
+                    var error = await ApplyShared(db, row.ContentItem, shared, ct);
+                    if (error is not null) return Results.Conflict(new { error = "revision_shared_references_unavailable" });
+                    var reviews = await db.ContentVariants.Where(x => x.ContentItemId == id && x.Id != row.Id && x.Status == PublicationStatus.Review).ToListAsync(ct);
+                    foreach (var other in reviews)
+                    {
+                        other.Status = PublicationStatus.Draft;
+                        other.Version = Guid.NewGuid();
+                        other.UpdatedAt = now;
+                    }
+                    changed.AddRange(reviews);
+                }
+                if ((row.ContentItem.Kind == ContentKind.Article) != (snapshot.Article is not null)
+                    || snapshot.Article is not null && !await ApplyArticle(db, row, snapshot.Article, ct, restoring: true))
+                    return Results.Conflict(new { error = "revision_article_references_unavailable" });
+
+                Apply(row, request);
+                if ((StructureKind(row) is not null) != (snapshot.Structured is not null)
+                    || snapshot.Structured is not null && !await ApplyStructured(db, row, snapshot.Structured, ct, restoring: true))
+                    return Results.Conflict(new { error = "revision_structure_unavailable" });
+            }
+            else Apply(row, request);
+
+            row.Version = Guid.NewGuid();
+            row.UpdatedAt = now;
+            Touch(row.ContentItem, now);
+            db.AuditRecords.Add(Audit(p, "content.revision.restore", id, now));
+            await ContentSnapshots.Save(db, changed, p, now, ct);
+        }
+        catch (DbUpdateConcurrencyException) { return Results.Conflict(new { error = "version_conflict" }); }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation }) { return Results.Conflict(new { error = "reference_changed" }); }
+        return Results.Ok(new { id, locale, status = "Draft", version = row.Version, sharedVersion = row.ContentItem.Version });
     }
     private static async Task<IResult> CreatePreviewToken(Guid id, string locale, AppDbContext db, IDataProtectionProvider protection, HttpContext ctx, CancellationToken ct)
     {
@@ -212,8 +319,8 @@ public static class ContentEndpoints
         if (row.Version != expected) return Results.Conflict(new { error = "version_conflict", currentVersion = row.Version });
         if (!allowed(row.Status)) return Results.Conflict(new { error = "invalid_workflow_transition", currentStatus = row.Status.ToString() });
         row.Status = target; if (target != PublicationStatus.Published) row.PublishedAt = null; row.Version = Guid.NewGuid(); row.UpdatedAt = DateTimeOffset.UtcNow; Touch(row.ContentItem, row.UpdatedAt);
-        db.ContentRevisions.Add(Revision(row, p, row.UpdatedAt)); db.AuditRecords.Add(Audit(p, action, id, row.UpdatedAt));
-        try { await db.SaveChangesAsync(ct); } catch (DbUpdateConcurrencyException) { return Results.Conflict(new { error = "version_conflict" }); }
+        db.AuditRecords.Add(Audit(p, action, id, row.UpdatedAt));
+        try { await ContentSnapshots.Save(db, [row], p, row.UpdatedAt, ct); } catch (DbUpdateConcurrencyException) { return Results.Conflict(new { error = "version_conflict" }); }
         return Results.Ok(new { id, locale, status = row.Status.ToString(), version = row.Version });
     }
     private static ContentVariant Make(Guid id, ContentWriteRequest r, DateTimeOffset now) { var x = new ContentVariant { ContentItemId = id, Locale = r.Locale, UpdatedAt = now }; Apply(x,r); return x; }
@@ -224,6 +331,5 @@ public static class ContentEndpoints
     private static string? Plain(string? s,int max) { if (s is null) return null; var text=System.Text.RegularExpressions.Regex.Replace(s,"<[^>]*>"," "); text=System.Net.WebUtility.HtmlDecode(text); return text.Length>max ? text[..max] : text.Trim(); }
     private static bool IsSafeUrl(string? url) { if (string.IsNullOrWhiteSpace(url)) return true; var trimmed = url.Trim(); if (trimmed.StartsWith("/", StringComparison.Ordinal)) return !trimmed.StartsWith("//", StringComparison.Ordinal) && !trimmed.Contains('\\'); if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)) return false; return uri.Scheme is "http" or "https"; }
     private static AuditRecord Audit(ClaimsPrincipal p,string action,Guid id,DateTimeOffset now) { Guid? actor = Guid.TryParse(p.FindFirstValue(ClaimTypes.NameIdentifier),out var parsed) ? parsed : null; return new() { ActorId=actor,Action=action,EntityType="content",EntityId=id.ToString(),CreatedAt=now }; }
-    private static ContentRevision Revision(ContentVariant row, ClaimsPrincipal p, DateTimeOffset at) => new() { ContentVariantId = row.Id, Version = row.Version, EditedBy = Guid.TryParse(p.FindFirstValue(ClaimTypes.NameIdentifier), out var actor) ? actor : null, SnapshotJson = System.Text.Json.JsonSerializer.Serialize(new { row.Locale, row.Slug, status = row.Status.ToString(), row.Title, row.Summary, row.Body, row.SeoTitle, row.SeoDescription, row.ImageAltText, row.IsFeatured, row.FeaturedOrder, row.HeroPrimaryActionLabel, row.HeroPrimaryActionHref, row.HeroSecondaryActionLabel, row.HeroSecondaryActionHref, row.PublishedAt }), CreatedAt = at };
     private static bool IsUniqueViolation(DbUpdateException ex) => ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 }

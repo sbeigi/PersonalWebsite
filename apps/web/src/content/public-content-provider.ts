@@ -1,3 +1,4 @@
+import type { AboutData, PublicMetadata, PublicStructured } from "@/content/cms-contract";
 import type { Locale, LocalizedText } from "@/i18n/locales";
 import { getPublicItem, listPublicItems } from "@/content/api-provider";
 
@@ -12,12 +13,15 @@ export type PublicEntry = Readonly<{
   seoTitle?: string | null;
   seoDescription?: string | null;
   updatedAt?: string;
+  metadata?: PublicMetadata;
+  structured?: PublicStructured | null;
 }>;
 
 export type AboutPage = Readonly<{
   title: string;
   introduction: string;
   paragraphs: readonly string[];
+  about?: AboutData | null;
 }>;
 
 export interface PublicContentProvider {
@@ -31,7 +35,7 @@ export const publicContentProvider: PublicContentProvider = {
   async getPage(locale, slug) {
     const item = await getPublicItem("Page", locale, slug);
     if (!item || item.kind.toLowerCase() !== "page") return null;
-    return { title: item.title, introduction: item.summary ?? "", paragraphs: (item.body ?? "").split(/\r?\n\s*\r?\n/).map((value) => value.trim()).filter(Boolean) };
+    return { title: item.title, about: item.structured?.about, introduction: item.summary ?? "", paragraphs: (item.body ?? "").split(/\r?\n\s*\r?\n/).map((value) => value.trim()).filter(Boolean) };
   },
   async getAbout(locale) {
     return this.getPage(locale, "about");
@@ -44,7 +48,7 @@ export const publicContentProvider: PublicContentProvider = {
     const apiKind = kind === "projects" ? "Project" : "Resource";
     const item = await getPublicItem(apiKind, locale, slug);
     if (!item) return null;
-    return { id: item.id, variantId: item.variantId, kind, locale: item.locale, slug: item.slug, title: item.title, summary: item.summary ?? "", body: item.body ?? "", seoTitle: item.seo?.title, seoDescription: item.seo?.description, updatedAt: item.publishedAt ?? undefined };
+    return { id: item.id, variantId: item.variantId, kind, locale: item.locale, slug: item.slug, title: item.title, summary: item.summary ?? "", body: item.body ?? "", seoTitle: item.seo?.title, seoDescription: item.seo?.description, updatedAt: item.metadata?.updatedAt ?? item.publishedAt ?? undefined, metadata: item.metadata, structured: item.structured };
   },
 };
 

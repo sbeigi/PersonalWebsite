@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { allAdminContent } from "@/content/admin-cms-client";
 import type { Locale } from "@/i18n/locales";
 
 type Media = Readonly<{ id: string; title: string; altText: string | null; originalFilename: string; contentType: string; size: number; license: string; visibility: "Draft" | "Public"; version: string }>;
@@ -46,13 +47,8 @@ export function AdminMediaManager({ locale }: Readonly<{ locale: Locale }>) {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/backend/content?kind=Resource", { cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("resources_unavailable");
-        const result = await response.json() as ResourceVariant[];
-        if (!Array.isArray(result)) throw new Error("invalid_resources");
-        setResources(result);
-      })
+    allAdminContent<ResourceVariant>(new URLSearchParams({ kind: "Resource" }), controller.signal)
+      .then(result => { if (!controller.signal.aborted) setResources(result); })
       .catch(() => { if (!controller.signal.aborted) setResourceError(true); });
     return () => controller.abort();
   }, []);
