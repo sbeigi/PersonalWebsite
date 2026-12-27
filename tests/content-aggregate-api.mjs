@@ -3,9 +3,27 @@ import { runAnalyticsAcceptance } from "./analytics-acceptance.mjs";
 import { editorialWritePacer, isRateLimitedEditorialWrite } from "./editorial-write-pacer.mjs";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
-import { apiRequest, CookieJar, readSecurityTarget, requireStatus } from "./security-runner/safety.mjs";
+import { apiRequest as sendApiRequest, CookieJar, readSecurityTarget, requireStatus } from "./security-runner/safety.mjs";
 
 const base = readSecurityTarget();
+const writeCounts = new WeakMap();
+async function apiRequest(target, path, options = {}) {
+  const method = (options.method ?? "GET").toUpperCase();
+  const url = new URL(path.replace(/^\//, ""), target.href.endsWith("/") ? target : new URL(`${target.href}/`));
+  const rateLimitedWrite = ["POST", "PUT", "PATCH", "DELETE"].includes(method) &&
+    (url.pathname.startsWith("/api/v1/content") || url.pathname.startsWith("/api/v1/admin/taxonomy/"));
+  if (rateLimitedWrite && options.jar) {
+    let count = writeCounts.get(options.jar) ?? 0;
+    if (count >= 7) {
+      // The API permits 8 writes per fixed one-minute window; waiting 61s
+      // before another burst keeps this test below the unchanged production limit.
+      await new Promise((resolve) => setTimeout(resolve, 61_000));
+      count = 0;
+    }
+    writeCounts.set(options.jar, count + 1);
+  }
+  return sendApiRequest(target, path, options);
+}
 const attestation = await apiRequest(base, "health/test-environment");
 requireStatus(attestation, [200], "Testing environment attestation");
 if (attestation.body?.environment !== "Testing") throw new Error("Target is not Testing.");
